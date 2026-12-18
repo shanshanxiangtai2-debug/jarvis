@@ -267,27 +267,44 @@
   }
   if (synth) { fillVoices(); synth.onvoiceschanged = fillVoices; }
 
-  function speak(text) {
-    if (!synth) { setState("idle"); return; }
-    synth.cancel();
+  // 読み上げ：文ごとに順番待ちに入れ、届いたそばから話し始める。
+  // 1回の返事ごとに「読み上げの束」を作り、中断されたら古い束の文は読まない
+  let speech = null;
+  function makeUtterance(text) {
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "ja-JP"; u.rate = Number(store.get("rate", 1.05));
     const want = store.get("voice", ""); const vs = jaVoices();
     u.voice = vs.find((v) => v.name === want) || vs.find((v) => /Kyoko|Otoya|Hattori|O-ren/.test(v.name)) || vs[0] || null;
-    u.onend = u.onerror = () => {
-      if (state !== "speaking") return;
-      setState("idle");
-      if (!convo && document.querySelector(".card .b")) $("#status").textContent = "カードのボタンを押してください";
-      if (convo) setTimeout(() => { if (convo && state === "idle") listen(); }, 350); // 読み上げの余韻を拾わないよう少し待つ
-    };
-    setState("speaking"); synth.speak(u);
+    return u;
   }
+  function speechDone() {
+    if (state !== "speaking" && state !== "thinking") return;
+    setState("idle");
+    if (!convo && document.querySelector(".card .b")) $("#status").textContent = "カードのボタンを押してください";
+    if (convo) setTimeout(() => { if (convo && state === "idle") listen(); }, 350); // 読み上げの余韻を拾わないよう少し待つ
+  }
+  function startSpeech() { synth?.cancel(); speech = { pending: 0, open: true }; return speech; }
+  function enqueueSpeech(sp, text) {
+    if (!synth || !text || sp !== speech) return;
+    const u = makeUtterance(text);
+    sp.pending++;
+    u.onend = u.onerror = () => { if (sp !== speech) return; sp.pending--; if (!sp.pending && !sp.open) speechDone(); };
+    if (state !== "speaking") setState("speaking");
+    synth.speak(u);
+  }
+  function endSpeech(sp) { if (sp !== speech) return; sp.open = false; if (!sp.pending) speechDone(); }
+  function stopSpeech() { speech = null; synth?.cancel(); }
+  function speak(text) { const sp = startSpeech(); enqueueSpeech(sp, text); endSpeech(sp); }
   let unlocked = false;
   function unlockAudio() { if (unlocked || !synth) return; unlocked = true; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); }
 
   // ---- AI ----
+  let current = null; // 処理中の返事（中断できるよう AbortController を持つ）
+  function cancelCurrent() { if (current) { current.aborted = true; current.ctrl.abort(); current = null; } stopSpeech(); }
+
   async function ask(text) {
-    text = text.trim(); if (!text || state === "thinking") return;
+    text = text.trim(); if (!text) return;
+    cancelCurrent();
     const key = store.get("key", "");
     addMsg("user", text);
     if (JarvisCore.isEndCommand(text)) {
@@ -296,46 +313,82 @@
       addMsg("assistant", bye); speak(bye); return;
     }
     if (!key) { addMsg("error", "最初に右上の⚙︎からAPIキーを設定してください。"); $("#settings").showModal(); return; }
+    const me = current = { aborted: false, ctrl: new AbortController() };
     setState("thinking");
     const tools = garoonReady() ? Garoon.TOOLS : [];
-    const turn = [{ role: "user", content: text }];   // このターンのやりとり（ツールの往復を含む）
+    // 画面のカレンダーに出ている予定を最初から渡し、予定を調べる往復を省く
+    const ctx = calContext();
+    const turn = [{ role: "user", content: ctx ? [{ type: "text", text }, { type: "text", text: ctx }] : text }];
     const cards = [];
-    let finalText = "";
+    let spoken = "", bubble = null, refused = false;
+    const sp = startSpeech();
+    const splitter = JarvisCore.createSentenceSplitter();
+    const onText = (delta) => {
+      spoken += delta;
+      if (!bubble) bubble = addMsg("assistant", "");
+      bubble.textContent = spoken; $("#log").scrollTop = $("#log").scrollHeight;
+      splitter.push(delta).forEach((t) => enqueueSpeech(sp, t));
+    };
+    const fail = (msg) => { stopSpeech(); bubble?.remove(); addMsg("error", msg); setState("idle"); endConvo(); };
     try {
       for (let round = 0; ; round++) {
-        if (round >= 6) { finalText = "少々手間取っております。もう一度おっしゃっていただけますか。"; break; }
-        const { url, init } = JarvisCore.buildRequest(key, history, store.get("name", ""), new Date(), { tools, turn });
-        const res = await fetch(url, init);
+        if (round >= 6) { onText((spoken ? "\n" : "") + "少々手間取っております。もう一度おっしゃっていただけますか。"); break; }
+        const { url, init } = JarvisCore.buildRequest(key, history, store.get("name", ""), new Date(), { tools, turn, stream: true });
+        const res = await fetch(url, { ...init, signal: me.ctrl.signal });
         if (!res.ok) {
-          addMsg("error", JarvisCore.errorMessage(res.status)); setState("idle"); endConvo();
+          fail(JarvisCore.errorMessage(res.status));
           if (res.status === 401 || res.status === 403) $("#settings").showModal();
           return;
         }
-        const r = JarvisCore.parseReply(await res.json());
-        if (r.stopReason !== "tool_use" || !r.toolUses.length) { finalText = r.text; break; }
+        let first = true; // ツールの往復で2回目以降の返事は改行してつなげる
+        const msg = await readStream(res, (d) => { if (first && spoken && !spoken.endsWith("\n")) onText("\n"); first = false; onText(d); });
+        if (msg.stop_reason === "refusal") { refused = true; break; }
+        const r = JarvisCore.parseReply(msg);
+        if (r.stopReason !== "tool_use" || !r.toolUses.length) break;
         // ツールを実行して結果を返す（予定の取得はここでGaroonに問い合わせ、登録・変更・削除はカードを作るだけ）
-        $("#status").textContent = "Garoonを確認しています…";
-        turn.push({ role: "assistant", content: r.content });
+        if (state === "thinking") $("#status").textContent = "Garoonを確認しています…";
+        turn.push({ role: "assistant", content: JarvisCore.echoContent(r.content) });
         const results = [];
         for (const tu of r.toolUses) {
           const h = await Garoon.handleTool(tu.name, tu.input, garoonClient(), garoonCfg().login);
           if (h.card) cards.push(h.card);
           results.push({ type: "tool_result", tool_use_id: tu.id, content: h.result, ...(h.isError ? { is_error: true } : {}) });
         }
+        if (me.aborted) return;
         turn.push({ role: "user", content: results });
       }
     } catch (e) {
-      addMsg("error", JarvisCore.errorMessage(0)); setState("idle"); endConvo(); return;
+      if (me.aborted) return; // 中断された（話しかけ直した）ときは黙って終わる
+      fail(JarvisCore.errorMessage(0)); return;
     }
-    finalText = finalText || (cards.length ? "こちらでよろしいですか。" : "……失礼しました、うまく言葉が出てきませんでした。");
+    if (me.aborted) return;
+    current = null;
+    if (refused) { // 途中まで届いた文章は捨てて、お断りだけ伝える
+      bubble?.remove(); bubble = null; spoken = "";
+      speak(JarvisCore.parseReply({ stop_reason: "refusal" }).text); addMsg("assistant", JarvisCore.parseReply({ stop_reason: "refusal" }).text);
+      return;
+    }
+    if (!spoken.trim()) onText(cards.length ? "こちらでよろしいですか。" : "……失礼しました、うまく言葉が出てきませんでした。");
+    splitter.flush().forEach((t) => enqueueSpeech(sp, t));
     // 履歴にはテキストと、カードのメモだけを残す（ツールの往復やthinkingは残さない）
-    const entry = { role: "assistant", content: [finalText, ...cards.map((c) => `［${cardLabel(c)} の${VERB[c.kind][0]}確認を表示］`)].join("\n") };
+    const entry = { role: "assistant", content: [spoken.trim(), ...cards.map((c) => `［${cardLabel(c)} の${VERB[c.kind][0]}確認を表示］`)].join("\n") };
     history.push({ role: "user", content: text }, entry);
     store.set("history", history.slice(-200));
-    addMsg("assistant", finalText);
     cards.forEach((c) => addCard(c, entry));
     if (cards.length) { convo = false; silences = 0; } // ボタンを押してもらうため、自動の聞き取りは止める
-    speak(finalText);
+    endSpeech(sp);
+  }
+
+  // 返事のストリームを読み、本文が届くたびに onText を呼ぶ。最後に組み立てたメッセージを返す
+  async function readStream(res, onText) {
+    const parser = JarvisCore.createSSEParser(), acc = JarvisCore.createMessageAccumulator();
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      for (const ev of parser.feed(dec.decode(value, { stream: true }))) { const d = acc.apply(ev); if (d) onText(d); }
+    }
+    return acc.result();
   }
 
   // ---- 音声認識 ----
@@ -370,15 +423,21 @@
 
   $("#ring").addEventListener("click", () => {
     unlockAudio();
-    if (state === "speaking") { synth.cancel(); convo = true; silences = 0; listen(); }
+    if (state === "speaking") { cancelCurrent(); convo = true; silences = 0; listen(); }
     else if (state === "listening") { rec?.stop(); }
     else if (state === "idle") { convo = true; silences = 0; listen(); }
   });
-  $("#text").addEventListener("submit", (e) => { e.preventDefault(); unlockAudio(); convo = false; rec?.abort(); if (state === "speaking") synth.cancel(), setState("idle"); const q = $("#q"); ask(q.value); q.value = ""; });
+  $("#text").addEventListener("submit", (e) => { e.preventDefault(); unlockAudio(); convo = false; rec?.abort(); if (state === "speaking") cancelCurrent(), setState("idle"); const q = $("#q"); ask(q.value); q.value = ""; });
 
   // ---- 設定 ----
   // ---- 右下の週カレンダー（Garoon） ----
-  let calStart = Garoon.ymd(new Date()), calSeq = 0, calRaw = new Map();
+  let calStart = Garoon.ymd(new Date()), calSeq = 0, calRaw = new Map(), calLoadedAt = "";
+  function calContext() {
+    if (!garoonReady() || !calRaw.size) return "";
+    const login = garoonCfg().login, end = Garoon.addDays(calStart, 6);
+    const events = [...calRaw.values()].map((e) => Garoon.summarize(e, login));
+    return `［画面のカレンダーに表示中の予定（${calStart}〜${end}、${calLoadedAt}時点）］\n${JSON.stringify({ events })}`;
+  }
   function showDetail(id) {
     const raw = calRaw.get(String(id)); if (!raw) return;
     const d = Garoon.detailOf(raw, garoonCfg().login);
@@ -424,6 +483,7 @@
       const raws = await garoonClient().list(calStart, end);
       if (seq !== calSeq) return; // 途中で週を切り替えた場合は古い結果を捨てる
       calRaw = new Map(raws.map((e) => [String(e.id), e]));
+      const lt = new Date(); calLoadedAt = `${lt.getHours()}:${String(lt.getMinutes()).padStart(2, "0")}`;
       const events = raws.map((e) => Garoon.summarize(e, login));
       renderCal(Garoon.weekColumns(events, calStart));
       const t = new Date(); $("#calMsg").textContent = `${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")} 更新`;

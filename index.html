@@ -48,7 +48,7 @@
   .brand { flex: 1; display: flex; flex-direction: column; gap: 7px; }
   .brand b { font: 600 30px/1 var(--hud); letter-spacing: .32em; color: #eef8ff; text-shadow: 0 0 18px rgba(108,200,255,.55); }
   /* 好きなロゴ画像：白一色の形に変換し、ほかの文字と同じ水色の光で表示する */
-  #brandImg { display: block; align-self: flex-start; height: 40px; width: auto; max-width: 100%; object-fit: contain; filter: drop-shadow(0 0 8px rgba(108,200,255,.55)); }
+  #brandImg { display: block; align-self: flex-start; height: 60px; width: auto; max-width: 100%; object-fit: contain; filter: drop-shadow(0 0 8px rgba(108,200,255,.55)); }
   #brandImg[hidden] { display: none; }
   #logoPreview { width: 120px; height: 36px; flex: none; border: 1px solid var(--line); border-radius: 4px; background: #030c1c center / contain no-repeat; }
   .brand span { font: 500 11px/1 var(--hud); letter-spacing: .34em; color: var(--dim); padding-top: 7px; border-top: 1px solid; border-image: linear-gradient(90deg, var(--c), transparent 70%) 1; width: max-content; }
@@ -184,7 +184,7 @@
   /* 縦向きなど列が細いとき */
   @media (max-aspect-ratio: 1/1) {
     header { padding: 14px 14px 0; gap: 10px; }
-    .brand b { font-size: 22px; letter-spacing: .22em; } .brand span { font-size: 9.5px; letter-spacing: .2em; }
+    .brand b { font-size: 22px; letter-spacing: .22em; } #brandImg { height: 46px; } .brand span { font-size: 9.5px; letter-spacing: .2em; }
     .clock b { font-size: 32px; }
     #stage { padding: 4px 12px 0 12px; gap: 10px; }
     #tiles { width: 150px; margin-top: 10px; }

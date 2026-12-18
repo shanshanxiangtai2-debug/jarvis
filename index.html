@@ -49,6 +49,11 @@
   .card .w { color: var(--fg); opacity: .85; margin-top: 4px; }
   .card .b { display: flex; gap: 10px; margin-top: 12px; }
   .card .done { margin-top: 10px; color: var(--dim); }
+  .card .done:empty { display: none; }
+  .card.danger { border-color: #ff6b5a; background: rgba(255,107,90,.08); box-shadow: 0 0 18px rgba(255,107,90,.25); }
+  .btn.danger { border-color: #ff6b5a; background: rgba(255,107,90,.18); }
+  .btn:disabled { opacity: .5; }
+  dialog { max-height: 90vh; overflow-y: auto; }
   .error { align-self: center; color: #ffb4a8; font-size: 15px; }
   form#text { display: flex; gap: 10px; padding: 10px 22px 16px; }
   #q { flex: 1; font-size: 17px; padding: 12px 16px; border-radius: 22px; border: 1px solid rgba(52,215,255,.3); background: rgba(255,255,255,.04); color: var(--fg); }
@@ -86,6 +91,13 @@
     <label for="key">Claude APIキー</label>
     <input id="key" type="password" placeholder="sk-ant-..." autocomplete="off">
     <small>console.anthropic.com で発行できます。キーはこのiPadの中だけに保存されます。</small>
+    <label for="glogin">GaroonのログインID</label>
+    <input id="glogin" type="text" autocomplete="off" autocapitalize="off">
+    <label for="gpass">Garoonのパスワード</label>
+    <input id="gpass" type="password" autocomplete="off">
+    <label for="relay">中継サーバーのURL</label>
+    <input id="relay" type="text" placeholder="https://jarvis-garoon-relay.○○.workers.dev" autocomplete="off" autocapitalize="off">
+    <small>GaroonのID・パスワードもこのiPadの中だけに保存されます。中継サーバーには保存されません。</small>
     <label for="name">あなたの呼び名</label>
     <input id="name" type="text" placeholder="ボス">
     <label for="voice">声</label>
@@ -100,6 +112,7 @@
 </dialog>
 
 <script src="jarvis-core.js"></script>
+<script src="garoon.js"></script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -126,27 +139,52 @@
     return el;
   }
 
-  // ---- カレンダー確認カード ----
-  function addCard(action, entry) {
-    const C = JarvisCore, el = document.createElement("div");
-    el.className = "card";
-    const isAdd = action.type === "add";
-    const label = isAdd ? `${action.title} ${C.formatEventJa(action)}` : `${C.formatDateJa(action.date)}の予定`;
-    el.innerHTML = `<div class="t"></div><div class="w"></div><div class="b"></div>`;
-    el.querySelector(".t").textContent = "📅 " + (isAdd ? action.title : label);
-    el.querySelector(".w").textContent = isAdd ? C.formatEventJa(action) + (action.location ? `　📍${action.location}` : "") : "ショートカットで読み上げます";
-    const btns = el.querySelector(".b");
-    const finish = (msg, note) => {
-      btns.remove(); const d = document.createElement("div"); d.className = "done"; d.textContent = msg; el.appendChild(d);
-      if (note) { entry.content += `\n［${note}］`; store.set("history", history.slice(-200)); }
-    };
-    const mk = (text, cls, fn) => { const b = document.createElement("button"); b.className = "btn " + cls; b.textContent = text; b.onclick = fn; btns.appendChild(b); };
-    if (isAdd) {
-      mk("登録する", "", () => { location.href = C.addEventUrl(action); finish("✓ カレンダーに送りました", `${label} を登録`); });
-      mk("やめる", "ghost", () => finish("取り消しました", `${label} の登録は取りやめ`));
+  // ---- Garoon ----
+  const garoonCfg = () => ({ relay: store.get("garoon.relay", ""), login: store.get("garoon.login", ""), password: store.get("garoon.password", "") });
+  const garoonReady = () => { const c = garoonCfg(); return !!(c.relay && c.login && c.password); };
+  const garoonClient = () => Garoon.makeClient(garoonCfg());
+  const range = (e) => Garoon.formatRangeJa(e.start, e.end);
+  function cardLabel(card) {
+    if (card.kind === "add") return `${card.title} ${range(card)}`;
+    if (card.kind === "update") return `${card.before.title} ${range(card.before)} → ${card.after.title} ${range(card.after)}`;
+    return `${card.before.title} ${range(card.before)}`;
+  }
+  const VERB = { add: ["登録", "登録する", "登録いたしました。"], update: ["変更", "変更する", "変更いたしました。"], delete: ["削除", "削除する", "削除いたしました。"] };
+
+  // 確認カード：ボタンを押したときだけGaroonに反映する
+  function addCard(card, entry) {
+    const [verb, button, doneVoice] = VERB[card.kind];
+    const el = document.createElement("div");
+    el.className = "card" + (card.kind === "delete" ? " danger" : "");
+    const line = (cls, text) => { const d = document.createElement("div"); d.className = cls; d.textContent = text; el.appendChild(d); return d; };
+    if (card.kind === "add") {
+      line("t", `📅 ${verb}：${card.title}`); line("w", range(card));
+      if (card.notes) line("w", "メモ：" + card.notes);
+    } else if (card.kind === "update") {
+      line("t", `✏️ ${verb}：${card.before.title}`);
+      line("w", "変更前　" + range(card.before));
+      line("w", "変更後　" + (card.after.title !== card.before.title ? card.after.title + "　" : "") + range(card.after));
     } else {
-      mk("予定を聞く", "", () => { location.href = C.checkCalendarUrl(action.date); });
+      line("t", `🗑 ${verb}：${card.before.title}`); line("w", range(card.before));
     }
+    const btns = line("b", "");
+    const status = line("done", "");
+    const note = (text) => { entry.content += `\n［${text}］`; store.set("history", history.slice(-200)); };
+    const mk = (text, cls, fn) => { const b = document.createElement("button"); b.className = "btn " + cls; b.textContent = text; b.onclick = fn; btns.appendChild(b); };
+    mk(button, card.kind === "delete" ? "danger" : "", async () => {
+      btns.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      status.textContent = "Garoonに反映しています…";
+      try {
+        await Garoon.applyCard(card, garoonClient(), garoonCfg().login);
+        btns.remove(); status.textContent = `✓ Garoonで${verb}しました`;
+        note(`${cardLabel(card)} を${verb}済み`);
+        speak(doneVoice);
+      } catch (e) {
+        btns.querySelectorAll("button").forEach((b) => (b.disabled = false));
+        status.textContent = "⚠ " + e.message;
+      }
+    });
+    mk("やめる", "ghost", () => { btns.remove(); status.textContent = "取りやめました"; note(`${cardLabel(card)} の${verb}は取りやめ`); });
     $("#log").appendChild(el); $("#log").scrollTop = $("#log").scrollHeight;
   }
   history.forEach((m) => addMsg(m.role, m.content));
@@ -190,32 +228,46 @@
       addMsg("assistant", bye); speak(bye); return;
     }
     if (!key) { addMsg("error", "最初に右上の⚙︎からAPIキーを設定してください。"); $("#settings").showModal(); return; }
-    history.push({ role: "user", content: text });
     setState("thinking");
-    let reply;
+    const tools = garoonReady() ? Garoon.TOOLS : [];
+    const turn = [{ role: "user", content: text }];   // このターンのやりとり（ツールの往復を含む）
+    const cards = [];
+    let finalText = "";
     try {
-      const { url, init } = JarvisCore.buildRequest(key, history, store.get("name", ""), new Date());
-      const res = await fetch(url, init);
-      if (!res.ok) {
-        history.pop(); addMsg("error", JarvisCore.errorMessage(res.status)); setState("idle"); endConvo();
-        if (res.status === 401 || res.status === 403) $("#settings").showModal();
-        return;
+      for (let round = 0; ; round++) {
+        if (round >= 6) { finalText = "少々手間取っております。もう一度おっしゃっていただけますか。"; break; }
+        const { url, init } = JarvisCore.buildRequest(key, history, store.get("name", ""), new Date(), { tools, turn });
+        const res = await fetch(url, init);
+        if (!res.ok) {
+          addMsg("error", JarvisCore.errorMessage(res.status)); setState("idle"); endConvo();
+          if (res.status === 401 || res.status === 403) $("#settings").showModal();
+          return;
+        }
+        const r = JarvisCore.parseReply(await res.json());
+        if (r.stopReason !== "tool_use" || !r.toolUses.length) { finalText = r.text; break; }
+        // ツールを実行して結果を返す（予定の取得はここでGaroonに問い合わせ、登録・変更・削除はカードを作るだけ）
+        $("#status").textContent = "Garoonを確認しています…";
+        turn.push({ role: "assistant", content: r.content });
+        const results = [];
+        for (const tu of r.toolUses) {
+          const h = await Garoon.handleTool(tu.name, tu.input, garoonClient(), garoonCfg().login);
+          if (h.card) cards.push(h.card);
+          results.push({ type: "tool_result", tool_use_id: tu.id, content: h.result, ...(h.isError ? { is_error: true } : {}) });
+        }
+        turn.push({ role: "user", content: results });
       }
-      reply = JarvisCore.parseReply(await res.json());
     } catch (e) {
-      history.pop(); addMsg("error", JarvisCore.errorMessage(0)); setState("idle"); endConvo(); return;
+      addMsg("error", JarvisCore.errorMessage(0)); setState("idle"); endConvo(); return;
     }
-    // 履歴にはテキストと、カードの内容のメモだけを残す
-    const notes = reply.actions.map((a) => a.type === "add"
-      ? `［${a.title} ${JarvisCore.formatEventJa(a)} の登録確認を表示］`
-      : `［${JarvisCore.formatDateJa(a.date)}の予定を聞くボタンを表示］`);
-    const entry = { role: "assistant", content: [reply.text, ...notes].join("\n") };
-    history.push(entry);
+    finalText = finalText || (cards.length ? "こちらでよろしいですか。" : "……失礼しました、うまく言葉が出てきませんでした。");
+    // 履歴にはテキストと、カードのメモだけを残す（ツールの往復やthinkingは残さない）
+    const entry = { role: "assistant", content: [finalText, ...cards.map((c) => `［${cardLabel(c)} の${VERB[c.kind][0]}確認を表示］`)].join("\n") };
+    history.push({ role: "user", content: text }, entry);
     store.set("history", history.slice(-200));
-    addMsg("assistant", reply.text);
-    reply.actions.forEach((a) => addCard(a, entry));
-    if (reply.actions.length) { convo = false; silences = 0; } // ボタンを押してもらうため、自動の聞き取りは止める
-    speak(reply.text);
+    addMsg("assistant", finalText);
+    cards.forEach((c) => addCard(c, entry));
+    if (cards.length) { convo = false; silences = 0; } // ボタンを押してもらうため、自動の聞き取りは止める
+    speak(finalText);
   }
 
   // ---- 音声認識 ----
@@ -259,10 +311,12 @@
   // ---- 設定 ----
   $("#gear").addEventListener("click", () => {
     $("#key").value = store.get("key", ""); $("#name").value = store.get("name", "");
+    $("#glogin").value = store.get("garoon.login", ""); $("#gpass").value = store.get("garoon.password", ""); $("#relay").value = store.get("garoon.relay", "");
     $("#rate").value = String(store.get("rate", 1.05)); fillVoices(); $("#settings").showModal();
   });
   $("#sform").addEventListener("submit", () => {
     store.set("key", $("#key").value.trim()); store.set("name", $("#name").value.trim());
+    store.set("garoon.login", $("#glogin").value.trim()); store.set("garoon.password", $("#gpass").value); store.set("garoon.relay", $("#relay").value.trim());
     store.set("voice", $("#voice").value); store.set("rate", Number($("#rate").value));
   });
   $("#clear").addEventListener("click", () => {

@@ -11,6 +11,9 @@
 - jarvis-core.js: AIへの依頼の組み立て（テスト: `node --test test/*.test.js`）
 - sw.js / manifest.webmanifest / icon*: ホーム画面アプリ化用
 
-## カレンダー連携（ショートカット2本が必要）
-- 「ジャービス予定追加」: 入力（JSON: title, start, end, location。日時は "YYYY/MM/DD HH:MM"）から予定を作る
-- 「ジャービス予定確認」: 入力（"YYYY/MM/DD"）の日の予定を読み上げる
+## Garoon連携（nkd.cybozu.com）
+- `garoon.js`: 予定の取得・登録・変更・削除（Claudeのツールと確認カードの中身）
+- `relay/`: Cloudflare Workers の中継サーバー。ジャービスのページからの予定APIだけを nkd.cybozu.com に受け渡す。
+  パスワードは保存しない。別のページから使えるようにするには環境変数 `ALLOWED_ORIGINS`（カンマ区切り）。
+- 変更・削除できるのは、自分だけが参加する通常の予定（繰り返し・終日・施設予約・他の参加者ありは不可）。
+- テスト: `npm test`

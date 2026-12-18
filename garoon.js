@@ -64,6 +64,19 @@
     return cols;
   }
 
+  // ---- 今日の概要（画面上部のパネル用）：今日の件数と、次に始まる予定 ----
+  function todayBrief(events, now = new Date()) {
+    const d0 = parseLocal(ymd(now)), d1 = parseLocal(addDays(ymd(now), 1));
+    let count = 0, next = null;
+    for (const ev of events) {
+      const s = parseLocal(ev.start), e = parseLocal(ev.end) || s;
+      if (!s || !(s < d1 && (e > d0 || s >= d0))) continue;
+      count++;
+      if (!ev.allDay && s > now && (!next || s < next.s)) next = { s, ev };
+    }
+    return { count, next: next && { id: next.ev.id, title: next.ev.title, time: timeJa(next.s), minutes: Math.round((next.s - now) / 60000) } };
+  }
+
   // ---- 予定の詳細表示用 ----
   const GAROON_WEB = "https://nkd.cybozu.com/g";
   function detailOf(ev, login) {
@@ -285,7 +298,7 @@
   }
 
   const api = { TOOLS, CARD_SHOWN, parseLocal, normalizeTimes, formatRangeJa, rfc3339, summarize, editBlocker,
-    buildAddBody, buildPatchBody, weekColumns, addDays, ymd, detailOf, makeClient, handleTool, applyCard, GaroonError, b64utf8, dayJa };
+    buildAddBody, buildPatchBody, weekColumns, todayBrief, addDays, ymd, detailOf, makeClient, handleTool, applyCard, GaroonError, b64utf8, dayJa };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Garoon = api;
 })(typeof window !== "undefined" ? window : globalThis);

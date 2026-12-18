@@ -172,3 +172,21 @@ test("detailOf builds the detail view from a raw Garoon event", () => {
   assert.match(G.detailOf(ev(), LOGIN).editable, /^ジャービスから変更・削除できます/);
   assert.equal(G.detailOf(ev({ eventType: "REPEATING" }), LOGIN).repeating, true);
 });
+
+test("todayBrief counts today's events and finds the next one", () => {
+  const now = new Date(2026, 11, 18, 8, 30);
+  const ev = (id, s, e, allDay = false) => ({ id, title: "E" + id, start: s, end: e, allDay });
+  const events = [
+    ev("1", "2026-12-18T07:00", "2026-12-18T08:00"),        // 終わった
+    ev("2", "2026-12-18T10:00", "2026-12-18T11:00"),        // 次
+    ev("3", "2026-12-18T14:00", "2026-12-18T15:00"),
+    ev("4", "2026-12-18T00:00", "2026-12-18T23:59", true),  // 終日
+    ev("5", "2026-12-19T09:00", "2026-12-19T10:00"),        // 明日
+    ev("6", "2026-12-17T23:00", "2026-12-18T01:00"),        // 昨日から続く
+  ];
+  const b = G.todayBrief(events, now);
+  assert.equal(b.count, 5);
+  assert.deepEqual(b.next, { id: "2", title: "E2", time: "10:00", minutes: 90 });
+  assert.equal(G.todayBrief(events, new Date(2026, 11, 18, 16, 0)).next, null);
+  assert.deepEqual(G.todayBrief([], now), { count: 0, next: null });
+});

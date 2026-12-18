@@ -63,6 +63,13 @@
   .btn:disabled { opacity: .5; }
   dialog { max-height: 90vh; overflow-y: auto; }
   .error { align-self: center; color: #ffb4a8; font-size: 15px; }
+  /* 天気：カレンダーの上・左側に細く1行 */
+  #weather { grid-area: stage; justify-self: start; align-self: end; margin: 0 0 0 22px; padding: 4px 14px;
+    font-size: 14px; letter-spacing: .04em; color: var(--fg); border: 1px solid rgba(52,215,255,.25); border-radius: 999px;
+    background: rgba(2,16,28,.5); white-space: nowrap; }
+  #weather:empty { display: none; }
+  #weather small { color: var(--dim); margin-left: 8px; font-size: 12px; }
+  @media (max-aspect-ratio: 1/1) { #weather { margin-left: 12px; } }
   #cal { grid-area: cal; display: flex; flex-direction: column; min-height: 0; margin: 8px 22px 18px; padding: 12px 14px;
     border: 1px solid rgba(52,215,255,.25); border-radius: 16px; background: rgba(2,16,28,.5); }
   .calbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
@@ -118,6 +125,7 @@
     </button>
     <div id="status">タップして話しかける</div>
   </section>
+  <div id="weather" aria-label="今日の天気"></div>
   <section id="log" aria-live="polite"></section>
   <section id="cal" aria-label="Garoonの予定">
     <div class="calbar">
@@ -180,6 +188,7 @@
 
 <script src="jarvis-core.js"></script>
 <script src="garoon.js"></script>
+<script src="weather.js"></script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -317,7 +326,7 @@
     setState("thinking");
     const tools = garoonReady() ? Garoon.TOOLS : [];
     // 画面のカレンダーに出ている予定を最初から渡し、予定を調べる往復を省く
-    const ctx = calContext();
+    const ctx = [calContext(), weatherNow ? `［今日の天気（${weatherNow.place}）］最高${weatherNow.max}°・最低${weatherNow.min}°・${weatherNow.text}` : ""].filter(Boolean).join("\n");
     const turn = [{ role: "user", content: ctx ? [{ type: "text", text }, { type: "text", text: ctx }] : text }];
     const cards = [];
     let spoken = "", bubble = null, refused = false;
@@ -498,6 +507,34 @@
   setInterval(() => { if (!document.hidden) loadCal(); }, 10 * 60 * 1000);           // 10分ごとに更新
   document.addEventListener("visibilitychange", () => { if (!document.hidden) loadCal(); }); // アプリに戻ったら更新
   loadCal();
+
+  // ---- 今日の天気（Open-Meteo）----
+  let weatherNow = null; // { max, min, text, place }
+  const TOKYO = { lat: 35.68, lon: 139.76 };
+  function getPosition() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: +p.coords.latitude.toFixed(2), lon: +p.coords.longitude.toFixed(2) }), // 大まかな位置で十分
+        () => resolve(null), { timeout: 8000, maximumAge: 60 * 60 * 1000 });
+    });
+  }
+  async function loadWeather() {
+    const pos = (await getPosition()) || store.get("weather.pos", null);
+    if (pos) store.set("weather.pos", pos);
+    const where = pos || TOKYO, place = pos ? "現在地" : "東京";
+    try {
+      const res = await fetch(Weather.forecastUrl(where.lat, where.lon));
+      const f = res.ok ? Weather.parseForecast(await res.json()) : null;
+      if (!f) throw new Error();
+      weatherNow = { ...f, place };
+      $("#weather").textContent = Weather.label(f);
+      if (!pos) { const sm = document.createElement("small"); sm.textContent = "東京"; $("#weather").appendChild(sm); }
+    } catch { if (!weatherNow) $("#weather").textContent = ""; } // 取れないときは前回の表示のまま（初回は非表示）
+  }
+  loadWeather();
+  setInterval(() => { if (!document.hidden) loadWeather(); }, 30 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) loadWeather(); });
 
   // ---- 真ん中の画像 ----
   function applyAvatar() {

@@ -44,6 +44,11 @@
   .m { max-width: 80%; line-height: 1.6; font-size: 17px; padding: 10px 16px; border-radius: 16px; white-space: pre-wrap; word-break: break-word; }
   .user { align-self: flex-end; background: rgba(10,132,255,.22); border: 1px solid rgba(10,132,255,.4); }
   .assistant { align-self: flex-start; background: rgba(52,215,255,.07); border: 1px solid rgba(52,215,255,.25); }
+  .card { align-self: flex-start; min-width: min(360px, 80%); padding: 14px 16px; border-radius: 16px; background: rgba(52,215,255,.10); border: 1px solid var(--c); box-shadow: 0 0 18px rgba(52,215,255,.25); }
+  .card .t { font-size: 18px; font-weight: 600; }
+  .card .w { color: var(--fg); opacity: .85; margin-top: 4px; }
+  .card .b { display: flex; gap: 10px; margin-top: 12px; }
+  .card .done { margin-top: 10px; color: var(--dim); }
   .error { align-self: center; color: #ffb4a8; font-size: 15px; }
   form#text { display: flex; gap: 10px; padding: 10px 22px 16px; }
   #q { flex: 1; font-size: 17px; padding: 12px 16px; border-radius: 22px; border: 1px solid rgba(52,215,255,.3); background: rgba(255,255,255,.04); color: var(--fg); }
@@ -118,6 +123,31 @@
     const el = document.createElement("div");
     el.className = "m " + role; el.textContent = text;
     $("#log").appendChild(el); $("#log").scrollTop = $("#log").scrollHeight;
+    return el;
+  }
+
+  // ---- カレンダー確認カード ----
+  function addCard(action, entry) {
+    const C = JarvisCore, el = document.createElement("div");
+    el.className = "card";
+    const isAdd = action.type === "add";
+    const label = isAdd ? `${action.title} ${C.formatEventJa(action)}` : `${C.formatDateJa(action.date)}の予定`;
+    el.innerHTML = `<div class="t"></div><div class="w"></div><div class="b"></div>`;
+    el.querySelector(".t").textContent = "📅 " + (isAdd ? action.title : label);
+    el.querySelector(".w").textContent = isAdd ? C.formatEventJa(action) + (action.location ? `　📍${action.location}` : "") : "ショートカットで読み上げます";
+    const btns = el.querySelector(".b");
+    const finish = (msg, note) => {
+      btns.remove(); const d = document.createElement("div"); d.className = "done"; d.textContent = msg; el.appendChild(d);
+      if (note) { entry.content += `\n［${note}］`; store.set("history", history.slice(-200)); }
+    };
+    const mk = (text, cls, fn) => { const b = document.createElement("button"); b.className = "btn " + cls; b.textContent = text; b.onclick = fn; btns.appendChild(b); };
+    if (isAdd) {
+      mk("登録する", "", () => { location.href = C.addEventUrl(action); finish("✓ カレンダーに送りました", `${label} を登録`); });
+      mk("やめる", "ghost", () => finish("取り消しました", `${label} の登録は取りやめ`));
+    } else {
+      mk("予定を聞く", "", () => { location.href = C.checkCalendarUrl(action.date); });
+    }
+    $("#log").appendChild(el); $("#log").scrollTop = $("#log").scrollHeight;
   }
   history.forEach((m) => addMsg(m.role, m.content));
   if (!history.length) addMsg("assistant", "おかえりなさいませ。ご用件があればリングをタップしてお話しください。");
@@ -141,6 +171,7 @@
     u.onend = u.onerror = () => {
       if (state !== "speaking") return;
       setState("idle");
+      if (!convo && document.querySelector(".card .b")) $("#status").textContent = "カードのボタンを押してください";
       if (convo) setTimeout(() => { if (convo && state === "idle") listen(); }, 350); // 読み上げの余韻を拾わないよう少し待つ
     };
     setState("speaking"); synth.speak(u);
@@ -174,9 +205,17 @@
     } catch (e) {
       history.pop(); addMsg("error", JarvisCore.errorMessage(0)); setState("idle"); endConvo(); return;
     }
-    history.push({ role: "assistant", content: reply });
+    // 履歴にはテキストと、カードの内容のメモだけを残す
+    const notes = reply.actions.map((a) => a.type === "add"
+      ? `［${a.title} ${JarvisCore.formatEventJa(a)} の登録確認を表示］`
+      : `［${JarvisCore.formatDateJa(a.date)}の予定を聞くボタンを表示］`);
+    const entry = { role: "assistant", content: [reply.text, ...notes].join("\n") };
+    history.push(entry);
     store.set("history", history.slice(-200));
-    addMsg("assistant", reply); speak(reply);
+    addMsg("assistant", reply.text);
+    reply.actions.forEach((a) => addCard(a, entry));
+    if (reply.actions.length) { convo = false; silences = 0; } // ボタンを押してもらうため、自動の聞き取りは止める
+    speak(reply.text);
   }
 
   // ---- 音声認識 ----

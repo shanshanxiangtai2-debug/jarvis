@@ -77,36 +77,58 @@
 
   #ring { width: min(40vh, 36vw, 340px); aspect-ratio: 1; position: relative; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50%; }
   #ring:focus-visible { outline: 1px solid var(--c); outline-offset: 10px; }
-  .r { position: absolute; inset: 0; border-radius: 50%; transition: transform .4s, opacity .4s, filter .4s; }
-  /* 外周の目盛り */
-  .r1 { background: repeating-conic-gradient(rgba(150,210,255,.75) 0 .5deg, transparent .5deg 5deg);
-    -webkit-mask: radial-gradient(circle, transparent 64%, #000 64.5%, #000 68%, transparent 68.5%); mask: radial-gradient(circle, transparent 64%, #000 64.5%, #000 68%, transparent 68.5%);
-    animation: spin 90s linear infinite; }
-  /* 細い円と光る弧 */
-  .r2 { inset: 2%; border: 1px solid rgba(120,190,255,.45); box-shadow: 0 0 22px rgba(60,140,255,.25), inset 0 0 22px rgba(60,140,255,.18); }
-  .r3 { inset: 9%; border: 2px solid transparent; border-top-color: var(--c); border-right-color: rgba(108,200,255,.35); filter: drop-shadow(0 0 6px var(--c)); animation: spin 14s linear infinite; }
-  .globe { position: absolute; inset: 24%; width: 52%; height: 52%; overflow: visible; filter: drop-shadow(0 0 6px rgba(80,170,255,.8)); transition: filter .4s, transform .4s; }
+  /* ---- 立体のリング：浮かぶ球と、その周りを回る2本の軌道 ----
+     軌道は奥側（上半分）を球の後ろ、手前側（下半分）を球の前に描いて、球をくぐっているように見せる */
+  #ring > span { position: absolute; }
+  .halo { inset: 8%; border-radius: 50%; background: radial-gradient(circle, rgba(70,150,255,.28), rgba(40,110,230,.08) 55%, transparent 70%); transition: opacity .4s, transform .4s; }
+  .orbit { inset: 0; perspective: 900px; pointer-events: none; }
+  .orbit.back { z-index: 1; -webkit-clip-path: inset(0 0 50% 0); clip-path: inset(0 0 50% 0); }
+  .orbit.front { z-index: 3; -webkit-clip-path: inset(50% 0 0 0); clip-path: inset(50% 0 0 0); }
+  .orbit i { position: absolute; inset: 0; border-radius: 50%; }
+  /* 軌道A：目盛りの付いた水平の輪 */
+  .oa i { border: 1px solid rgba(140,205,255,.55); box-shadow: 0 0 16px rgba(80,160,255,.35);
+    background: repeating-conic-gradient(rgba(160,215,255,.8) 0 .6deg, transparent .6deg 6deg);
+    -webkit-mask: radial-gradient(circle closest-side, transparent 90%, #000 91%); mask: radial-gradient(circle closest-side, transparent 90%, #000 91%);
+    animation: orbitA 40s linear infinite; }
+  /* 軌道B：斜めに傾いた光る弧 */
+  .ob { inset: 6%; transform: rotate(-26deg); }
+  .ob i { border: 2px solid rgba(108,200,255,.18); border-top-color: var(--c); border-left-color: rgba(108,200,255,.6);
+    filter: drop-shadow(0 0 6px var(--c)); animation: orbitB 12s linear infinite reverse; }
+  @keyframes orbitA { from { transform: rotateX(74deg) rotateZ(0deg); } to { transform: rotateX(74deg) rotateZ(360deg); } }
+  @keyframes orbitB { from { transform: rotateX(70deg) rotateZ(0deg); } to { transform: rotateX(70deg) rotateZ(360deg); } }
+  /* 浮かぶ球（地球儀か、好きな画像） */
+  .sphere { z-index: 2; inset: 23%; animation: float 5s ease-in-out infinite; }
+  .ball { position: absolute; inset: 0; border-radius: 50%; transition: filter .4s; }
+  .globe { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 0 6px rgba(80,170,255,.8)); }
   .globe .m { animation: meridian 7s ease-in-out infinite alternate; }
   .globe ellipse, .globe circle.o { fill: none; stroke: #8fd4ff; stroke-width: 1.1; }
   .globe .lat ellipse { stroke-opacity: .55; }
   .globe .m { stroke-opacity: .7; }
-  .base { position: absolute; left: 8%; right: 8%; bottom: -8%; height: 14%; border-radius: 50%; border: 1px solid rgba(120,190,255,.5);
-    box-shadow: 0 0 24px rgba(60,140,255,.45), inset 0 0 20px rgba(60,140,255,.35); background: radial-gradient(ellipse, rgba(80,160,255,.28), transparent 70%); }
+  .core { display: none; position: absolute; inset: 0; border-radius: 50%; }
+  /* 光の当たり方と影で球に見せる */
+  .shade { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 33% 27%, rgba(255,255,255,.42), rgba(255,255,255,.08) 22%, transparent 40%),
+      radial-gradient(circle at 50% 50%, transparent 52%, rgba(0,10,30,.55) 100%);
+    box-shadow: inset -10px -14px 26px rgba(0,8,24,.45), inset 6px 8px 18px rgba(170,220,255,.18), 0 0 34px rgba(80,160,255,.45); }
+  .base { z-index: 0; left: 12%; right: 12%; bottom: -2%; height: 14%; border-radius: 50%; border: 1px solid rgba(120,190,255,.5);
+    box-shadow: 0 0 24px rgba(60,140,255,.45), inset 0 0 20px rgba(60,140,255,.35); background: radial-gradient(ellipse, rgba(80,160,255,.3), transparent 70%);
+    animation: shadow 5s ease-in-out infinite; }
   .base::before { content: ""; position: absolute; inset: 22% 18%; border-radius: 50%; border: 1px solid rgba(150,210,255,.6); }
-  .core { display: none; position: absolute; inset: 22%; border-radius: 50%; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes float { 50% { transform: translateY(-4%); } }
+  @keyframes shadow { 50% { transform: scale(.9); opacity: .75; } }
   @keyframes meridian { from { transform: scaleX(1); } to { transform: scaleX(-1); } }
-  @keyframes pulse { 50% { transform: scale(1.06); } }
-  body.listening .r2 { border-color: var(--c); box-shadow: 0 0 36px rgba(108,200,255,.6), inset 0 0 30px rgba(108,200,255,.35); }
-  body.listening .globe { filter: drop-shadow(0 0 12px #8fd4ff) brightness(1.35); }
-  body.thinking .r1 { animation-duration: 6s; }
-  body.thinking .r3 { animation-duration: 1.2s; }
+  @keyframes pulse { 50% { transform: scale(1.05); } }
+  body.listening .halo { transform: scale(1.12); background: radial-gradient(circle, rgba(108,200,255,.45), rgba(40,110,230,.12) 55%, transparent 70%); }
+  body.listening .ball { filter: brightness(1.3); }
+  body.thinking .oa i { animation-duration: 5s; }
+  body.thinking .ob i { animation-duration: 1.6s; }
   body.thinking .globe .m { animation-duration: 1.6s; }
-  body.speaking .globe, body.speaking .core { animation: pulse .5s ease-in-out infinite; }
+  body.speaking .ball { animation: pulse .5s ease-in-out infinite; }
   /* 好きな画像を真ん中に表示するとき */
   body.avatar .globe { display: none; }
-  body.avatar .core { display: block; background: var(--avatar) center / cover no-repeat; border: 1.5px solid var(--c); box-shadow: 0 0 30px rgba(108,200,255,.6); }
-  body.avatar.thinking .core { opacity: .75; }
+  body.avatar .core { display: block; background: var(--avatar) center / cover no-repeat; }
+  body.avatar.thinking .ball { filter: brightness(.8); }
+  body.avatar .shade { outline: 1.5px solid rgba(108,200,255,.7); outline-offset: -1px; }
   #avatarRow, .pickRow { display: flex; gap: 10px; align-items: center; }
   #avatarPreview { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--c); background: #02101c center / cover no-repeat; flex: none; }
 
@@ -222,8 +244,10 @@
     </div>
     <div id="orb">
       <button id="ring" aria-label="話しかける">
-        <span class="base"></span><span class="r r1"></span><span class="r r2"></span><span class="r r3"></span>
-        <svg class="globe" viewBox="-100 -100 200 200" aria-hidden="true"><defs><radialGradient id="gg" cx="38%" cy="32%"><stop offset="0" stop-color="#a8e0ff" stop-opacity=".5"/><stop offset=".55" stop-color="#2a7be0" stop-opacity=".22"/><stop offset="1" stop-color="#0a2a5a" stop-opacity=".08"/></radialGradient></defs><circle r="80" fill="url(#gg)"/><g class="lat"><ellipse rx="80" ry="9"/><ellipse cy="-30" rx="74" ry="8"/><ellipse cy="30" rx="74" ry="8"/><ellipse cy="-56" rx="57" ry="6"/><ellipse cy="56" rx="57" ry="6"/></g><g><ellipse class="m" rx="80" ry="80" style="animation-delay:-0s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-1.75s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-3.5s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-5.25s"/></g><circle class="o" r="80"/></svg><span class="core"></span>
+        <span class="base"></span><span class="halo"></span>
+        <span class="orbit oa back"><i></i></span><span class="orbit ob back"><i></i></span>
+        <span class="sphere"><span class="ball"><svg class="globe" viewBox="-81 -81 162 162" aria-hidden="true"><defs><radialGradient id="gg" cx="38%" cy="32%"><stop offset="0" stop-color="#a8e0ff" stop-opacity=".5"/><stop offset=".55" stop-color="#2a7be0" stop-opacity=".22"/><stop offset="1" stop-color="#0a2a5a" stop-opacity=".08"/></radialGradient></defs><circle r="80" fill="url(#gg)"/><g class="lat"><ellipse rx="80" ry="9"/><ellipse cy="-30" rx="74" ry="8"/><ellipse cy="30" rx="74" ry="8"/><ellipse cy="-56" rx="57" ry="6"/><ellipse cy="56" rx="57" ry="6"/></g><g><ellipse class="m" rx="80" ry="80" style="animation-delay:-0s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-1.75s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-3.5s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-5.25s"/></g><circle class="o" r="80"/></svg><span class="core"></span><span class="shade"></span></span></span>
+        <span class="orbit oa front"><i></i></span><span class="orbit ob front"><i></i></span>
       </button>
       <div id="status">タップして話しかける</div>
     </div>

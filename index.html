@@ -79,6 +79,11 @@
   .day li { font-size: 12.5px; line-height: 1.35; padding: 5px 6px; border-radius: 6px; background: rgba(52,215,255,.1); border-left: 3px solid var(--c); word-break: break-word; }
   .day li b { display: block; font-weight: 600; color: var(--c); font-size: 11.5px; }
   .day li.allday { border-left-color: #ffd36e; } .day li.allday b { color: #ffd36e; }
+  .day li { cursor: pointer; } .day li:active { background: rgba(52,215,255,.25); }
+  #detail dl { display: grid; grid-template-columns: 5.5em 1fr; gap: 10px 12px; margin: 0; font-size: 15px; line-height: 1.5; }
+  #detail dt { color: var(--dim); } #detail dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
+  #detail .notes { max-height: 30vh; overflow-y: auto; background: rgba(255,255,255,.04); border-radius: 8px; padding: 8px 10px; }
+  .ghostlink { text-decoration: none; background: none; }
   .day li b, .day h3 { white-space: nowrap; overflow: hidden; text-overflow: clip; }
   /* 縦向きなど列が細いとき */
   @media (max-aspect-ratio: 1/1) {
@@ -130,6 +135,15 @@
   <input id="q" placeholder="文字で話しかける…" enterkeyhint="send">
   <button class="btn" type="submit">送信</button>
 </form>
+
+<dialog id="detail">
+  <h2 id="dTitle"></h2>
+  <div id="dBody"></div>
+  <div class="row">
+    <a class="btn ghostlink" id="dOpen" target="_blank" rel="noopener">Garoonで開く</a>
+    <button class="btn" type="button" id="dClose">閉じる</button>
+  </div>
+</dialog>
 
 <dialog id="settings">
   <form method="dialog" id="sform">
@@ -364,7 +378,25 @@
 
   // ---- 設定 ----
   // ---- 右下の週カレンダー（Garoon） ----
-  let calStart = Garoon.ymd(new Date()), calSeq = 0;
+  let calStart = Garoon.ymd(new Date()), calSeq = 0, calRaw = new Map();
+  function showDetail(id) {
+    const raw = calRaw.get(String(id)); if (!raw) return;
+    const d = Garoon.detailOf(raw, garoonCfg().login);
+    $("#dTitle").textContent = (d.menu ? `【${d.menu}】` : "") + d.title;
+    const dl = document.createElement("dl");
+    const row = (k, v, cls) => { if (!v) return; const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd"); dd.textContent = v; if (cls) dd.className = cls; dl.append(dt, dd); };
+    row("日時", d.when + (d.repeating ? "（繰り返し）" : ""));
+    row("参加者", d.attendees.join("、"));
+    row("施設", d.facilities.join("、"));
+    row("メモ", d.notes, "notes");
+    row("操作", d.editable);
+    $("#dBody").replaceChildren(dl);
+    $("#dOpen").href = d.url;
+    $("#detail").showModal();
+  }
+  $("#dClose").onclick = () => $("#detail").close();
+  $("#detail").addEventListener("click", (e) => { if (e.target === $("#detail")) $("#detail").close(); }); // 外側タップで閉じる
   function renderCal(cols) {
     const grid = $("#calGrid"); grid.innerHTML = "";
     for (const c of cols) {
@@ -374,6 +406,7 @@
       const ul = document.createElement("ul");
       for (const it of c.items) {
         const li = document.createElement("li"); if (it.time === "終日") li.className = "allday";
+        li.tabIndex = 0; li.setAttribute("role", "button"); li.onclick = () => showDetail(it.id);
         const b = document.createElement("b"); b.textContent = it.time; li.append(b, it.title); ul.appendChild(li);
       }
       day.appendChild(ul); grid.appendChild(day);
@@ -388,8 +421,10 @@
     $("#calMsg").textContent = "読み込み中…";
     try {
       const login = garoonCfg().login;
-      const events = (await garoonClient().list(calStart, end)).map((e) => Garoon.summarize(e, login));
+      const raws = await garoonClient().list(calStart, end);
       if (seq !== calSeq) return; // 途中で週を切り替えた場合は古い結果を捨てる
+      calRaw = new Map(raws.map((e) => [String(e.id), e]));
+      const events = raws.map((e) => Garoon.summarize(e, login));
       renderCal(Garoon.weekColumns(events, calStart));
       const t = new Date(); $("#calMsg").textContent = `${t.getHours()}:${String(t.getMinutes()).padStart(2, "0")} 更新`;
     } catch (e) {

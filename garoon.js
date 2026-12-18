@@ -55,13 +55,31 @@
         const inDay = s < d1 && (e > d0 || s >= d0); // 終了時刻なし（開始のみ）の予定も開始日に出す
         if (!inDay) continue;
         const time = ev.allDay ? "終日" : s >= d0 ? timeJa(s) : `〜${timeJa(e)}`;
-        items.push({ time, title: ev.title, sort: ev.allDay ? -1 : Math.max(s, d0) });
+        items.push({ id: ev.id, time, title: ev.title, sort: ev.allDay ? -1 : Math.max(s, d0) });
       }
       items.sort((a, b) => a.sort - b.sort);
       cols.push({ date, label: `${d0.getMonth() + 1}/${d0.getDate()}(${WD[d0.getDay()]})`, dow: d0.getDay(),
-        isToday: ymd(now) === date, items: items.map(({ time, title }) => ({ time, title })) });
+        isToday: ymd(now) === date, items: items.map(({ id, time, title }) => ({ id, time, title })) });
     }
     return cols;
+  }
+
+  // ---- 予定の詳細表示用 ----
+  const GAROON_WEB = "https://nkd.cybozu.com/g";
+  function detailOf(ev, login) {
+    const s = summarize(ev, login);
+    let when;
+    if (s.allDay) {
+      const a = parseLocal(s.start), b = parseLocal(s.end) || a;
+      when = (a.toDateString() === b.toDateString() ? dayJa(a) : `${dayJa(a)}〜${dayJa(b)}`) + " 終日";
+    } else when = s.end && s.end !== s.start ? formatRangeJa(s.start, s.end) : `${dayJa(parseLocal(s.start))} ${timeJa(parseLocal(s.start))}`;
+    return {
+      title: s.title, when, menu: s.menu, notes: ev.notes || "",
+      attendees: s.attendees, facilities: (ev.facilities || []).map((f) => f.name).filter(Boolean),
+      repeating: s.repeating,
+      editable: s.editable ? "ジャービスから変更・削除できます" : `ジャービスからは変更できません（${s.notEditableReason.replace(/ため$/, "")}）`,
+      url: `${GAROON_WEB}/schedule/view.csp?event=${encodeURIComponent(s.id)}`,
+    };
   }
 
   // ---- 予定の判定と要約 ----
@@ -267,7 +285,7 @@
   }
 
   const api = { TOOLS, CARD_SHOWN, parseLocal, normalizeTimes, formatRangeJa, rfc3339, summarize, editBlocker,
-    buildAddBody, buildPatchBody, weekColumns, addDays, ymd, makeClient, handleTool, applyCard, GaroonError, b64utf8, dayJa };
+    buildAddBody, buildPatchBody, weekColumns, addDays, ymd, detailOf, makeClient, handleTool, applyCard, GaroonError, b64utf8, dayJa };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Garoon = api;
 })(typeof window !== "undefined" ? window : globalThis);

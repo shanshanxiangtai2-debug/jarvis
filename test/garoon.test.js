@@ -149,3 +149,26 @@ test("addDays shifts a YYYY-MM-DD date", () => {
   assert.equal(G.addDays("2026-12-28", 7), "2027-01-04");
   assert.equal(G.addDays("2026-12-28", -7), "2026-12-21");
 });
+
+test("weekColumns items carry the event id", () => {
+  const cols = G.weekColumns([{ id: "7", title: "a", start: "2026-12-18T09:00", end: "2026-12-18T10:00", allDay: false }], "2026-12-18");
+  assert.equal(cols[0].items[0].id, "7");
+});
+
+test("detailOf builds the detail view from a raw Garoon event", () => {
+  const d = G.detailOf(ev({ eventMenu: "会議", notes: "議題：予算\n資料は共有フォルダ",
+    attendees: [{ type: "USER", code: LOGIN, name: "山田太郎" }, { type: "USER", code: "hanako", name: "佐藤花子" }],
+    facilities: [{ id: "3", name: "第1会議室" }] }), LOGIN);
+  assert.equal(d.title, "定例");
+  assert.equal(d.when, "12月19日(土) 10:00〜11:00");
+  assert.equal(d.menu, "会議");
+  assert.equal(d.notes, "議題：予算\n資料は共有フォルダ");
+  assert.deepEqual(d.attendees, ["山田太郎", "佐藤花子"]);
+  assert.deepEqual(d.facilities, ["第1会議室"]);
+  assert.match(d.editable, /変更できません.*施設予約/);
+  assert.equal(d.url, "https://nkd.cybozu.com/g/schedule/view.csp?event=101");
+  const allDay = G.detailOf(ev({ isAllDay: true, start: { dateTime: "2026-12-19T00:00:00+09:00" }, end: { dateTime: "2026-12-20T23:59:59+09:00" } }), LOGIN);
+  assert.equal(allDay.when, "12月19日(土)〜12月20日(日) 終日");
+  assert.match(G.detailOf(ev(), LOGIN).editable, /^ジャービスから変更・削除できます/);
+  assert.equal(G.detailOf(ev({ eventType: "REPEATING" }), LOGIN).repeating, true);
+});

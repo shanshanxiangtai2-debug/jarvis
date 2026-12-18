@@ -217,7 +217,7 @@
       </button>
       <div class="tile" id="tToday">
         <span class="lbl"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="1.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>TODAY</span>
-        <b class="big"><span id="tCount">0</span><small>EVENTS</small></b><span class="sub" id="tDate"></span>
+        <b class="big"><span id="tCount">0</span><small id="tUnit">EVENTS</small></b><span class="sub" id="tDate"></span>
       </div>
     </div>
     <div id="orb">
@@ -626,7 +626,7 @@
     $("#tiles").hidden = !garoonReady() || !todayEvents;
     if (!todayEvents) return;
     const b = Garoon.todayBrief(todayEvents);
-    $("#tCount").textContent = b.count;
+    $("#tCount").textContent = b.count; $("#tUnit").textContent = b.count === 1 ? "EVENT" : "EVENTS";
     $("#tNext").dataset.id = b.next ? b.next.id : "";
     $("#nTime").textContent = b.next ? b.next.time : "—";
     $("#nTitle").textContent = b.next ? b.next.title : "本日の予定は以上です";

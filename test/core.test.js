@@ -30,3 +30,7 @@ test("errorMessage for 401 and network", () => {
   assert.match(C.errorMessage(401), /APIキー/);
   assert.match(C.errorMessage(0), /接続/);
 });
+test("isEndCommand detects 終わり variants only as the whole utterance", () => {
+  for (const t of ["終わり", "おわり", "終わり。", " 終了 ", "もう終わり", "終わりで", "おしまい", "ストップ"]) assert.ok(C.isEndCommand(t), t);
+  for (const t of ["終わりの時間を教えて", "会議が終わったら教えて", "", "こんにちは"]) assert.ok(!C.isEndCommand(t), t);
+});

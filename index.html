@@ -106,7 +106,13 @@
   let state = "idle";
   const STATUS = { idle: "タップして話しかける", listening: "聞いています…", thinking: "考えています…", speaking: "お話し中（タップで中断）" };
 
-  function setState(s) { state = s; document.body.className = s; $("#status").textContent = STATUS[s]; }
+  let convo = false;      // 会話モード：「終わり」と言うまで自動で聞き続ける
+  let silences = 0;       // 会話モード中に無言で終わった回数
+  function setState(s) {
+    state = s; document.body.className = s;
+    $("#status").textContent = s === "listening" && convo ? "聞いています…（「終わり」で終了）" : STATUS[s];
+  }
+  function endConvo(msg) { convo = false; silences = 0; if (state === "idle" && msg) $("#status").textContent = msg; }
 
   function addMsg(role, text) {
     const el = document.createElement("div");
@@ -132,7 +138,11 @@
     u.lang = "ja-JP"; u.rate = Number(store.get("rate", 1.05));
     const want = store.get("voice", ""); const vs = jaVoices();
     u.voice = vs.find((v) => v.name === want) || vs.find((v) => /Kyoko|Otoya|Hattori|O-ren/.test(v.name)) || vs[0] || null;
-    u.onend = u.onerror = () => { if (state === "speaking") setState("idle"); };
+    u.onend = u.onerror = () => {
+      if (state !== "speaking") return;
+      setState("idle");
+      if (convo) setTimeout(() => { if (convo && state === "idle") listen(); }, 350); // 読み上げの余韻を拾わないよう少し待つ
+    };
     setState("speaking"); synth.speak(u);
   }
   let unlocked = false;
@@ -143,6 +153,11 @@
     text = text.trim(); if (!text || state === "thinking") return;
     const key = store.get("key", "");
     addMsg("user", text);
+    if (JarvisCore.isEndCommand(text)) {
+      convo = false; silences = 0;
+      const bye = "かしこまりました。またいつでもお呼びください。";
+      addMsg("assistant", bye); speak(bye); return;
+    }
     if (!key) { addMsg("error", "最初に右上の⚙︎からAPIキーを設定してください。"); $("#settings").showModal(); return; }
     history.push({ role: "user", content: text });
     setState("thinking");
@@ -151,13 +166,13 @@
       const { url, init } = JarvisCore.buildRequest(key, history, store.get("name", ""), new Date());
       const res = await fetch(url, init);
       if (!res.ok) {
-        history.pop(); addMsg("error", JarvisCore.errorMessage(res.status)); setState("idle");
+        history.pop(); addMsg("error", JarvisCore.errorMessage(res.status)); setState("idle"); endConvo();
         if (res.status === 401 || res.status === 403) $("#settings").showModal();
         return;
       }
       reply = JarvisCore.parseReply(await res.json());
     } catch (e) {
-      history.pop(); addMsg("error", JarvisCore.errorMessage(0)); setState("idle"); return;
+      history.pop(); addMsg("error", JarvisCore.errorMessage(0)); setState("idle"); endConvo(); return;
     }
     history.push({ role: "assistant", content: reply });
     store.set("history", history.slice(-200));
@@ -168,7 +183,7 @@
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null;
   function listen() {
-    if (!SR) { addMsg("error", "このブラウザは音声入力に対応していません。下の入力欄から文字でどうぞ。"); $("#q").focus(); return; }
+    if (!SR) { endConvo(); addMsg("error", "このブラウザは音声入力に対応していません。下の入力欄から文字でどうぞ。"); $("#q").focus(); return; }
     rec = new SR(); rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = false;
     let finalText = "";
     rec.onresult = (e) => {
@@ -177,21 +192,30 @@
       $("#status").textContent = (finalText || interim) || STATUS.listening;
     };
     rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed")
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        endConvo();
         addMsg("error", "マイクの使用が許可されていません。設定アプリ › Safari › マイク から許可するか、文字でどうぞ。");
+      }
     };
-    rec.onend = () => { rec = null; if (state !== "listening") return; setState("idle"); if (finalText) ask(finalText); };
+    rec.onend = () => {
+      rec = null; if (state !== "listening") return;
+      setState("idle");
+      if (finalText) { silences = 0; ask(finalText); return; }
+      // 無言で終わった：会話モードなら1回だけ聞き直し、2回続いたら会話を終える
+      if (convo && ++silences < 2) listen();
+      else endConvo("会話を終了しました（タップで再開）");
+    };
     setState("listening");
-    try { rec.start(); } catch { setState("idle"); }
+    try { rec.start(); } catch { setState("idle"); endConvo("タップして続けてください"); }
   }
 
   $("#ring").addEventListener("click", () => {
     unlockAudio();
-    if (state === "speaking") { synth.cancel(); listen(); }
+    if (state === "speaking") { synth.cancel(); convo = true; silences = 0; listen(); }
     else if (state === "listening") { rec?.stop(); }
-    else if (state === "idle") listen();
+    else if (state === "idle") { convo = true; silences = 0; listen(); }
   });
-  $("#text").addEventListener("submit", (e) => { e.preventDefault(); unlockAudio(); if (state === "speaking") synth.cancel(), setState("idle"); const q = $("#q"); ask(q.value); q.value = ""; });
+  $("#text").addEventListener("submit", (e) => { e.preventDefault(); unlockAudio(); convo = false; rec?.abort(); if (state === "speaking") synth.cancel(), setState("idle"); const q = $("#q"); ask(q.value); q.value = ""; });
 
   // ---- 設定 ----
   $("#gear").addEventListener("click", () => {

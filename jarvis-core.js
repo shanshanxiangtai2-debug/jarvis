@@ -66,7 +66,13 @@
     return `エラーが発生しました（コード ${status}）。`;
   }
 
-  const api = { MODEL, MAX_HISTORY, buildSystemPrompt, trimHistory, buildRequest, parseReply, errorMessage };
+  // 「終わり」などの短い発話だけを終了の合図とみなす（文の一部なら会話を続ける）
+  function isEndCommand(text) {
+    const t = String(text || "").replace(/[\s。、.!！?？]/g, "");
+    return /^(もう)?(終わり|おわり|終了|おしまい|ストップ)(です|だよ|で|にして|して)?$/.test(t);
+  }
+
+  const api = { MODEL, isEndCommand, MAX_HISTORY, buildSystemPrompt, trimHistory, buildRequest, parseReply, errorMessage };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.JarvisCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

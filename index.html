@@ -34,6 +34,13 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes breathe { 50% { transform: scale(.92); opacity: .8; } }
   @keyframes pulse { 50% { transform: scale(1.08); } }
+  /* 好きな画像を真ん中に表示するとき */
+  body.avatar .core { inset: 18%; background: var(--avatar) center / cover no-repeat; border: 2px solid var(--c);
+    box-shadow: 0 0 40px var(--c), inset 0 0 20px rgba(52,215,255,.35); animation: none; }
+  body.avatar.thinking .core { opacity: .75; }
+  body.avatar .r3 { display: none; }
+  #avatarRow { display: flex; gap: 10px; align-items: center; }
+  #avatarPreview { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--c); background: #02101c center / cover no-repeat; flex: none; }
   body.listening .core { animation: pulse .7s ease-in-out infinite; }
   body.listening .r1 { transform: scale(1.04); box-shadow: 0 0 44px var(--c), inset 0 0 30px rgba(52,215,255,.5); }
   body.thinking .r2 { animation-duration: 1.6s; }
@@ -102,6 +109,13 @@
     <input id="name" type="text" placeholder="ボス">
     <label for="voice">声</label>
     <select id="voice"></select>
+    <label>真ん中の画像</label>
+    <div id="avatarRow">
+      <span id="avatarPreview"></span>
+      <label class="btn" style="margin:0">画像を選ぶ<input id="avatarFile" type="file" accept="image/*" hidden></label>
+      <button class="btn ghost" type="button" id="avatarClear">元に戻す</button>
+    </div>
+    <small>写真やファイルから選んだ画像が、リングの真ん中に丸く表示されます。画像はこのiPadの中だけに保存されます。</small>
     <label for="rate">話す速さ</label>
     <select id="rate"><option value="0.9">ゆっくり</option><option value="1.05" selected>ふつう</option><option value="1.25">はやめ</option></select>
     <div class="row">
@@ -309,6 +323,35 @@
   $("#text").addEventListener("submit", (e) => { e.preventDefault(); unlockAudio(); convo = false; rec?.abort(); if (state === "speaking") synth.cancel(), setState("idle"); const q = $("#q"); ask(q.value); q.value = ""; });
 
   // ---- 設定 ----
+  // ---- 真ん中の画像 ----
+  function applyAvatar() {
+    const a = store.get("avatar", "");
+    document.body.style.setProperty("--avatar", a ? `url("${a}")` : "none");
+    document.body.classList.toggle("avatar", !!a);
+    $("#avatarPreview").style.backgroundImage = a ? `url("${a}")` : "";
+  }
+  // 端末内の保存容量に収まるよう、正方形512pxに切り抜いて縮小する
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const n = Math.min(img.width, img.height), size = Math.min(512, n), c = document.createElement("canvas");
+        c.width = c.height = size;
+        c.getContext("2d").drawImage(img, (img.width - n) / 2, (img.height - n) / 2, n, n, 0, 0, size, size);
+        URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("画像を読み込めませんでした")); };
+      img.src = url;
+    });
+  }
+  $("#avatarFile").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try { store.set("avatar", await shrinkImage(f)); applyAvatar(); }
+    catch (err) { alert(err.message); }
+  });
+  $("#avatarClear").addEventListener("click", () => { store.set("avatar", ""); applyAvatar(); });
+  applyAvatar();
+
   $("#gear").addEventListener("click", () => {
     $("#key").value = store.get("key", ""); $("#name").value = store.get("name", "");
     $("#glogin").value = store.get("garoon.login", ""); $("#gpass").value = store.get("garoon.password", ""); $("#relay").value = store.get("garoon.relay", "");

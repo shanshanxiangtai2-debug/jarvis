@@ -39,6 +39,31 @@
     return { start: toIso(s), end: toIso(e) };
   }
 
+  // ---- 週カレンダー表示用 ----
+  const ymd = (d) => toIso(d).slice(0, 10);
+  function addDays(date, n) { const d = parseLocal(date); return ymd(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); }
+
+  // summarize() 済みの予定を、startDate から7日分の列に振り分ける
+  function weekColumns(events, startDate, now = new Date()) {
+    const cols = [];
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(startDate, i), d0 = parseLocal(date), d1 = parseLocal(addDays(date, 1));
+      const items = [];
+      for (const ev of events) {
+        const s = parseLocal(ev.start), e = parseLocal(ev.end) || s;
+        if (!s) continue;
+        const inDay = s < d1 && (e > d0 || s >= d0); // 終了時刻なし（開始のみ）の予定も開始日に出す
+        if (!inDay) continue;
+        const time = ev.allDay ? "終日" : s >= d0 ? timeJa(s) : `〜${timeJa(e)}`;
+        items.push({ time, title: ev.title, sort: ev.allDay ? -1 : Math.max(s, d0) });
+      }
+      items.sort((a, b) => a.sort - b.sort);
+      cols.push({ date, label: `${d0.getMonth() + 1}/${d0.getDate()}(${WD[d0.getDay()]})`, dow: d0.getDay(),
+        isToday: ymd(now) === date, items: items.map(({ time, title }) => ({ time, title })) });
+    }
+    return cols;
+  }
+
   // ---- 予定の判定と要約 ----
   // 自分だけの通常予定（繰り返し・終日・施設・他の参加者なし）だけ編集してよい
   function editBlocker(ev, login) {
@@ -242,7 +267,7 @@
   }
 
   const api = { TOOLS, CARD_SHOWN, parseLocal, normalizeTimes, formatRangeJa, rfc3339, summarize, editBlocker,
-    buildAddBody, buildPatchBody, makeClient, handleTool, applyCard, GaroonError, b64utf8, dayJa };
+    buildAddBody, buildPatchBody, weekColumns, addDays, ymd, makeClient, handleTool, applyCard, GaroonError, b64utf8, dayJa };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Garoon = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -126,3 +126,26 @@ test("tools are strict with closed schemas", () => {
     assert.deepEqual([...t.input_schema.required].sort(), Object.keys(t.input_schema.properties).sort());
   }
 });
+
+test("weekColumns groups events by day (overlap, all-day, multi-day, start-only), sorted", () => {
+  const S = (o) => ({ title: "x", allDay: false, ...o });
+  const cols = G.weekColumns([
+    S({ title: "朝会", start: "2026-12-18T09:00", end: "2026-12-18T09:30" }),
+    S({ title: "研修", start: "2026-12-18T22:00", end: "2026-12-19T02:00" }),
+    S({ title: "休暇", start: "2026-12-19T00:00", end: "2026-12-19T23:59", allDay: true }),
+    S({ title: "締切", start: "2026-12-20T17:00", end: "2026-12-20T17:00" }),
+    S({ title: "早朝", start: "2026-12-18T07:00", end: "2026-12-18T08:00" }),
+  ], "2026-12-18", new Date(2026, 11, 19, 12));
+  assert.equal(cols.length, 7);
+  assert.deepEqual(cols.map((c) => c.date), ["2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"]);
+  assert.deepEqual(cols[0].items.map((i) => i.time + " " + i.title), ["7:00 早朝", "9:00 朝会", "22:00 研修"]);
+  assert.deepEqual(cols[1].items.map((i) => i.time + " " + i.title), ["終日 休暇", "〜2:00 研修"]);
+  assert.deepEqual(cols[2].items.map((i) => i.time + " " + i.title), ["17:00 締切"]);
+  assert.equal(cols[0].label, "12/18(金)");
+  assert.deepEqual(cols.map((c) => c.isToday), [false, true, false, false, false, false, false]);
+});
+
+test("addDays shifts a YYYY-MM-DD date", () => {
+  assert.equal(G.addDays("2026-12-28", 7), "2027-01-04");
+  assert.equal(G.addDays("2026-12-28", -7), "2026-12-21");
+});

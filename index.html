@@ -47,6 +47,11 @@
   header { grid-area: header; display: flex; align-items: flex-start; gap: 18px; padding: 16px 22px 0; }
   .brand { flex: 1; display: flex; flex-direction: column; gap: 7px; }
   .brand b { font: 600 30px/1 var(--hud); letter-spacing: .32em; color: #eef8ff; text-shadow: 0 0 18px rgba(108,200,255,.55); }
+  /* 好きなロゴ画像：白一色の形に変換し、ほかの文字と同じ水色の光で表示する */
+  #brandImg { display: block; height: 40px; width: var(--logo-w, 160px); max-width: 100%; background: #eef8ff;
+    -webkit-mask: var(--logo) left center / contain no-repeat; mask: var(--logo) left center / contain no-repeat; filter: drop-shadow(0 0 8px rgba(108,200,255,.7)); }
+  #brandImg[hidden] { display: none; }
+  #logoPreview { width: 120px; height: 36px; flex: none; border: 1px solid var(--line); border-radius: 4px; background: #030c1c center / contain no-repeat; }
   .brand span { font: 500 11px/1 var(--hud); letter-spacing: .34em; color: var(--dim); padding-top: 7px; border-top: 1px solid; border-image: linear-gradient(90deg, var(--c), transparent 70%) 1; width: max-content; }
   .clock { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .clock b { font: 500 42px/0.9 var(--hud); letter-spacing: .06em; color: #eef8ff; text-shadow: 0 0 16px rgba(108,200,255,.45); }
@@ -103,7 +108,7 @@
   body.avatar .globe { display: none; }
   body.avatar .core { display: block; background: var(--avatar) center / cover no-repeat; border: 1.5px solid var(--c); box-shadow: 0 0 30px rgba(108,200,255,.6); }
   body.avatar.thinking .core { opacity: .75; }
-  #avatarRow { display: flex; gap: 10px; align-items: center; }
+  #avatarRow, .pickRow { display: flex; gap: 10px; align-items: center; }
   #avatarPreview { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--c); background: #02101c center / cover no-repeat; flex: none; }
 
   /* 左：会話の記録 */
@@ -200,7 +205,7 @@
 </head>
 <body class="idle">
 <header>
-  <div class="brand"><b>J.A.R.V.I.S.</b><span>PERSONAL ASSISTANT // GAROON LINK</span></div>
+  <div class="brand"><b id="brandText">J.A.R.V.I.S.</b><i id="brandImg" role="img" aria-label="ロゴ" hidden></i><span>PERSONAL ASSISTANT // GAROON LINK</span></div>
   <div class="clock"><b id="clock">--:--</b><span id="date"></span></div>
   <button id="gear" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.5"/></svg></button>
 </header>
@@ -277,6 +282,15 @@
       <button class="btn ghost" type="button" id="avatarClear">元に戻す</button>
     </div>
     <small>写真やファイルから選んだ画像が、リングの真ん中に丸く表示されます。画像はこのiPadの中だけに保存されます。</small>
+    <label for="brand">上のロゴの文字</label>
+    <input id="brand" type="text" placeholder="J.A.R.V.I.S.">
+    <label>上のロゴの画像</label>
+    <div class="pickRow">
+      <span id="logoPreview"></span>
+      <label class="btn" style="margin:0">画像を選ぶ<input id="logoFile" type="file" accept="image/*" hidden></label>
+      <button class="btn ghost" type="button" id="logoClear">元に戻す</button>
+    </div>
+    <small>画像を選ぶと、文字の代わりに表示します。ほかの文字と同じ水色の一色に変換されます（背景が透明か、白や黒の一色の画像がきれいに変換できます）。</small>
     <label for="rate">話す速さ</label>
     <select id="rate"><option value="0.9">ゆっくり</option><option value="1.05" selected>ふつう</option><option value="1.25">はやめ</option></select>
     <div class="row">
@@ -693,15 +707,61 @@
     catch (err) { alert(err.message); }
   });
   $("#avatarClear").addEventListener("click", () => { store.set("avatar", ""); applyAvatar(); });
+
+  // ---- 上のロゴ（文字か画像） ----
+  function applyBrand() {
+    const text = store.get("brand", "") || "J.A.R.V.I.S.", logo = store.get("logo", null);
+    $("#brandText").textContent = text; $("#brandText").hidden = !!logo; $("#brandImg").hidden = !logo;
+    if (logo) { const el = $("#brandImg"); el.style.setProperty("--logo", `url("${logo.src}")`); el.style.setProperty("--logo-w", `${Math.round(40 * logo.ratio)}px`); }
+    $("#logoPreview").style.backgroundImage = logo ? `url("${logo.src}")` : "";
+  }
+  // 画像を「形だけ」の白い画像に変える：背景（透明か、四隅の色）との差を不透明度にする
+  function logoMask(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const k = Math.min(1, 600 / img.width, 160 / img.height), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+        const c = document.createElement("canvas"); c.width = w; c.height = h;
+        const g = c.getContext("2d"); g.drawImage(img, 0, 0, w, h);
+        const d = g.getImageData(0, 0, w, h), px = d.data;
+        const corners = [0, w - 1, (h - 1) * w, h * w - 1].map((i) => px.slice(i * 4, i * 4 + 4));
+        const transparent = corners.some((p) => p[3] < 128);
+        const bg = [0, 1, 2].map((j) => corners.reduce((a, p) => a + p[j], 0) / 4);
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        for (let i = 0; i < w * h; i++) {
+          const o = i * 4;
+          let a = transparent ? px[o + 3] : Math.min(255, Math.hypot(px[o] - bg[0], px[o + 1] - bg[1], px[o + 2] - bg[2]) * 1.6) * (px[o + 3] / 255);
+          if (a < 24) a = 0;
+          px[o] = px[o + 1] = px[o + 2] = 255; px[o + 3] = a;
+          if (a) { const x = i % w, y = (i - x) / w; minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+        }
+        if (maxX < 0) return reject(new Error("ロゴの形を読み取れませんでした"));
+        g.putImageData(d, 0, 0);
+        const cw = maxX - minX + 1, ch = maxY - minY + 1, out = document.createElement("canvas"); out.width = cw; out.height = ch;
+        out.getContext("2d").drawImage(c, minX, minY, cw, ch, 0, 0, cw, ch); // 余白を切り落とす
+        resolve({ src: out.toDataURL("image/png"), ratio: cw / ch });
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("画像を読み込めませんでした")); };
+      img.src = url;
+    });
+  }
+  $("#logoFile").addEventListener("change", async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try { store.set("logo", await logoMask(f)); applyBrand(); }
+    catch (err) { alert(err.message); }
+  });
+  $("#logoClear").addEventListener("click", () => { store.set("logo", null); applyBrand(); });
+  applyBrand();
   applyAvatar();
 
   $("#gear").addEventListener("click", () => {
-    $("#key").value = store.get("key", ""); $("#name").value = store.get("name", "");
+    $("#key").value = store.get("key", ""); $("#name").value = store.get("name", ""); $("#brand").value = store.get("brand", "");
     $("#glogin").value = store.get("garoon.login", ""); $("#gpass").value = store.get("garoon.password", ""); $("#relay").value = store.get("garoon.relay", "");
     $("#rate").value = String(store.get("rate", 1.05)); fillVoices(); $("#settings").showModal();
   });
   $("#sform").addEventListener("submit", () => {
-    store.set("key", $("#key").value.trim()); store.set("name", $("#name").value.trim());
+    store.set("key", $("#key").value.trim()); store.set("name", $("#name").value.trim()); store.set("brand", $("#brand").value.trim()); applyBrand();
     store.set("garoon.login", $("#glogin").value.trim()); store.set("garoon.password", $("#gpass").value); store.set("garoon.relay", $("#relay").value.trim());
     setTimeout(loadCal, 0);
     store.set("voice", $("#voice").value); store.set("rate", Number($("#rate").value));

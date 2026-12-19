@@ -82,11 +82,19 @@
   /* 声に合わせて動く音の波形 */
   .eq { display: flex; align-items: flex-end; gap: 4px; height: 22px; margin: -18px 0 -10px; }
   .eq i { width: 4px; height: 100%; border-radius: 2px; background: linear-gradient(var(--accent), var(--c)); box-shadow: 0 0 8px rgba(var(--a),.6);
-    transform-origin: bottom; transform: scaleY(.15); transition: transform .3s; }
-  body.speaking .eq i, body.listening .eq i { animation: eq .9s ease-in-out infinite alternate; }
-  body.listening .eq i { animation-duration: 1.6s; }
-  .eq i:nth-child(2n) { animation-delay: -.3s !important; } .eq i:nth-child(3n) { animation-delay: -.55s !important; } .eq i:nth-child(5n) { animation-delay: -.15s !important; }
-  @keyframes eq { 0% { transform: scaleY(.15); } 40% { transform: scaleY(.9); } 70% { transform: scaleY(.4); } 100% { transform: scaleY(1); } }
+    transform-origin: bottom; transform: scaleY(.15); }
+  /* 球のまわりのオーディオスペクトラム（球と一緒に浮かぶ） */
+  #spec { position: absolute; left: -42%; top: -42%; width: 184%; height: 184%; pointer-events: none; }
+  /* 生まれて消えていく音符 */
+  #ring > #notes { inset: 0; z-index: 4; pointer-events: none; }
+  .note { position: absolute; font: 400 22px/1 "Hiragino Sans", system-ui, sans-serif; color: var(--c); text-shadow: 0 0 10px rgba(var(--a),.9), 0 0 2px #fff;
+    opacity: 0; animation: noteUp 2.8s cubic-bezier(.2,.7,.3,1) forwards; will-change: transform, opacity; }
+  .note.pink { color: var(--accent); text-shadow: 0 0 10px var(--accent), 0 0 2px #fff; }
+  @keyframes noteUp {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(0deg); }
+    18% { opacity: 1; transform: translate(calc(-50% + var(--dx) * .15), calc(-50% - var(--dy) * .15)) scale(1) rotate(calc(var(--rot) * .3)); }
+    100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% - var(--dy))) scale(.85) rotate(var(--rot)); } }
+  @media (prefers-reduced-motion: reduce) { .note { display: none; } }
   #status { min-height: 1.4em; font-size: 14px; letter-spacing: .16em; color: var(--fg); display: flex; align-items: center; gap: 10px; }
   #status::before { font: 600 12px/1 var(--hud); letter-spacing: .3em; color: var(--c); padding: 3px 8px; border: 1px solid var(--line); border-radius: 3px; content: "STANDBY"; }
   body.listening #status::before { content: "LISTENING"; color: var(--cp); border-color: var(--c); box-shadow: 0 0 10px rgba(var(--a),.5); }
@@ -264,8 +272,8 @@
       <button id="ring" aria-label="話しかける">
         <span class="base"></span><span class="halo"></span>
         <span class="orbit oa back"><i></i></span><span class="orbit ob back"><i></i></span>
-        <span class="sphere"><span class="ball"><svg class="globe" viewBox="-81 -81 162 162" aria-hidden="true"><defs><radialGradient id="gg" cx="38%" cy="32%"><stop offset="0" style="stop-color:var(--g1)" stop-opacity=".5"/><stop offset=".55" style="stop-color:var(--g2)" stop-opacity=".22"/><stop offset="1" style="stop-color:var(--g3)" stop-opacity=".08"/></radialGradient></defs><circle r="80" fill="url(#gg)"/><g class="lat"><ellipse rx="80" ry="9"/><ellipse cy="-30" rx="74" ry="8"/><ellipse cy="30" rx="74" ry="8"/><ellipse cy="-56" rx="57" ry="6"/><ellipse cy="56" rx="57" ry="6"/></g><g><ellipse class="m" rx="80" ry="80" style="animation-delay:-0s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-1.75s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-3.5s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-5.25s"/></g><circle class="o" r="80"/></svg><span class="core"></span><span class="shade"></span></span></span>
-        <span class="orbit oa front"><i></i></span><span class="orbit ob front"><i></i></span>
+        <span class="sphere"><canvas id="spec" aria-hidden="true"></canvas><span class="ball"><svg class="globe" viewBox="-81 -81 162 162" aria-hidden="true"><defs><radialGradient id="gg" cx="38%" cy="32%"><stop offset="0" style="stop-color:var(--g1)" stop-opacity=".5"/><stop offset=".55" style="stop-color:var(--g2)" stop-opacity=".22"/><stop offset="1" style="stop-color:var(--g3)" stop-opacity=".08"/></radialGradient></defs><circle r="80" fill="url(#gg)"/><g class="lat"><ellipse rx="80" ry="9"/><ellipse cy="-30" rx="74" ry="8"/><ellipse cy="30" rx="74" ry="8"/><ellipse cy="-56" rx="57" ry="6"/><ellipse cy="56" rx="57" ry="6"/></g><g><ellipse class="m" rx="80" ry="80" style="animation-delay:-0s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-1.75s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-3.5s"/><ellipse class="m" rx="80" ry="80" style="animation-delay:-5.25s"/></g><circle class="o" r="80"/></svg><span class="core"></span><span class="shade"></span></span></span>
+        <span class="orbit oa front"><i></i></span><span class="orbit ob front"><i></i></span><span id="notes" aria-hidden="true"></span>
       </button>
       <div class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div id="status">タップして話しかける</div>
@@ -338,6 +346,9 @@
     <small>画像を選ぶと、文字の代わりに表示します。背景が一色の画像は、背景を自動で透明にします（背景が透明なPNGがいちばんきれいです）。</small>
     <label for="rate">話す速さ</label>
     <select id="rate"><option value="0.9">ゆっくり</option><option value="1.05" selected>ふつう</option><option value="1.25">はやめ</option></select>
+    <label for="micSpec">聞き取り中のスペクトラム</label>
+    <select id="micSpec"><option value="off">動きの演出のみ（標準）</option><option value="on">マイクの音を使う（試験的）</option></select>
+    <small>「マイクの音を使う」にすると、聞き取り中は実際の声に合わせて波形が動きます。iPadによっては聞き取りと同時にマイクを使えず、聞き取りが止まることがあります。そのときは標準に戻してください。</small>
     <label for="pitch">声の高さ</label>
     <select id="pitch"><option value="1" selected>ふつう</option><option value="1.3">やや高め</option><option value="1.6">高め</option><option value="1.9">とても高め</option></select>
     <small>女性の声（Kyokoなど）を選んで高めにすると、明るく若い印象になります。</small>
@@ -364,8 +375,90 @@
 
   let convo = false;      // 会話モード：「終わり」と言うまで自動で聞き続ける
   let silences = 0;       // 会話モード中に無言で終わった回数
+  // ---- 音符とオーディオスペクトラム ----
+  // 読み上げの音はブラウザから取り出せないため、話している間は単語ごとの合図（boundary）に合わせて動かす。
+  // 聞き取り中は、設定で選べばマイクの実際の音を解析して表示する。
+  const BINS = 32, lv = new Float32Array(BINS), jit = new Float32Array(BINS);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let energy = 0, raf = 0, lastT = 0, lastDraw = 0, nextNote = 0, mic = null, micWant = false, specCol = null;
+  const pulse = (k = 1) => { energy = Math.min(1, energy + 0.55 * k); };
+  const NOTE_CHARS = ["♪", "♫", "♩", "♬"];
+  function spawnNote() {
+    const box = document.getElementById("notes");
+    if (reduceMotion || document.hidden || !box || box.childElementCount > 24) return;
+    const el = document.createElement("span"), a = Math.random() * Math.PI * 2, r = 30 + Math.random() * 12;
+    el.className = "note" + (Math.random() < 0.4 ? " pink" : "");
+    el.textContent = NOTE_CHARS[(Math.random() * 4) | 0] + "\uFE0E"; // 絵文字ではなく文字として表示
+    el.style.left = 50 + Math.cos(a) * r + "%"; el.style.top = 50 + Math.sin(a) * r * 0.85 + "%";
+    el.style.fontSize = 15 + Math.random() * 15 + "px";
+    el.style.setProperty("--dx", Math.cos(a) * 46 + (Math.random() * 30 - 15) + "px");
+    el.style.setProperty("--dy", 55 + Math.random() * 55 + "px");
+    el.style.setProperty("--rot", Math.random() * 70 - 35 + "deg");
+    el.addEventListener("animationend", () => el.remove());
+    box.appendChild(el);
+  }
+  async function micOn() {
+    micWant = true;
+    if (mic || store.get("micSpec", "off") !== "on" || !navigator.mediaDevices?.getUserMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser();
+      an.fftSize = 256; an.smoothingTimeConstant = 0.6; ctx.createMediaStreamSource(stream).connect(an);
+      mic = { ctx, an, stream, data: new Uint8Array(an.frequencyBinCount) };
+      if (!micWant) micOff();
+    } catch { /* 使えないときは演出だけで続ける */ }
+  }
+  function micOff() { micWant = false; if (!mic) return; mic.stream.getTracks().forEach((t) => t.stop()); mic.ctx.close().catch(() => {}); mic = null; }
+  function refreshSpecColors() { const cs = getComputedStyle(document.documentElement); specCol = [cs.getPropertyValue("--c").trim(), cs.getPropertyValue("--accent").trim()]; }
+  function drawSpec() {
+    const c = document.getElementById("spec"); if (!c) return;
+    const w = c.clientWidth, h = c.clientHeight; if (!w) return;
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    if (!specCol) refreshSpecColors();
+    const cx = w / 2, cy = h / 2, R = (w / 1.84 / 2) * 1.12, L = w * 0.13, N = BINS * 2;
+    const grad = g.createRadialGradient(cx, cy, R, cx, cy, R + L);
+    grad.addColorStop(0, specCol[0]); grad.addColorStop(1, specCol[1]);
+    g.strokeStyle = grad; g.lineCap = "round"; g.lineWidth = Math.max(1.5, ((2 * Math.PI * R) / N) * 0.42);
+    g.shadowColor = specCol[0]; g.shadowBlur = 8; g.beginPath();
+    for (let k = 0; k < N; k++) {
+      const i = k < BINS ? k : N - 1 - k, ang = -Math.PI / 2 + ((k + 0.5) / N) * Math.PI * 2, len = 2 + lv[i] * L;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      g.moveTo(cx + ca * R, cy + sa * R); g.lineTo(cx + ca * (R + len), cy + sa * (R + len));
+    }
+    g.stroke();
+    const bars = document.querySelectorAll(".eq i"), mid = (bars.length - 1) / 2;
+    bars.forEach((b, j) => { b.style.transform = `scaleY(${(0.12 + lv[Math.min(BINS - 1, Math.round(Math.abs(j - mid) * 4))] * 0.95).toFixed(3)})`; });
+  }
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min(64, now - (lastT || now)); lastT = now;
+    if (mic && state === "listening") mic.an.getByteFrequencyData(mic.data);
+    if (state === "speaking") { energy = Math.max(0.2, energy - dt * 0.0016); if (Math.random() < dt * 0.003) pulse(0.45); } // 合図が来ない端末でも動くように
+    for (let i = 0; i < BINS; i++) {
+      jit[i] += (Math.random() - jit[i]) * 0.3;
+      const x = i / (BINS - 1); let t;
+      if (state === "speaking") t = energy * (0.3 + 0.7 * jit[i]) * (1 - 0.6 * x);
+      else if (state === "listening") t = mic ? mic.data[Math.min(mic.data.length - 1, Math.floor(Math.pow(x, 1.5) * mic.data.length * 0.7))] / 255 : 0.1 + 0.2 * jit[i] * (1 - 0.5 * x);
+      else if (state === "thinking") t = 0.12 + 0.3 * Math.max(0, Math.sin(x * Math.PI * 4 - now / 170));
+      else t = 0.05 + 0.03 * Math.sin(now / 900 + i * 0.5);
+      lv[i] += (t - lv[i]) * (t > lv[i] ? 0.45 : 0.14);
+    }
+    const idle = state === "idle";
+    if (!idle || now - lastDraw > 66) { drawSpec(); lastDraw = now; } // 待機中は描く回数を減らして電池を節約
+    if (now >= nextNote) { spawnNote(); nextNote = now + ({ speaking: 380, listening: 1300, thinking: 900 }[state] || 4200) * (0.6 + Math.random() * 0.8); }
+    if (!document.hidden && !(idle && reduceMotion)) raf = requestAnimationFrame(frame);
+  }
+  function kick() { if (!raf && !document.hidden) raf = requestAnimationFrame(frame); }
+  document.addEventListener("visibilitychange", kick);
+  addEventListener("resize", () => { const c = document.getElementById("spec"); if (c) c.width = 0; });
+
   function setState(s) {
     state = s; document.body.classList.remove("idle", "listening", "thinking", "speaking"); document.body.classList.add(s);
+    if (s === "listening") micOn(); else micOff();
+    if (s === "speaking") { pulse(); spawnNote(); }
+    kick();
     $("#status").textContent = s === "listening" && convo ? "聞いています…（「終わり」で終了）" : STATUS[s];
   }
   function endConvo(msg) { convo = false; silences = 0; if (state === "idle" && msg) $("#status").textContent = msg; }
@@ -464,6 +557,8 @@
     if (!synth || !text || sp !== speech) return;
     const u = makeUtterance(text);
     sp.pending++;
+    u.onstart = () => { if (sp === speech) pulse(); };
+    u.onboundary = () => { if (sp !== speech) return; pulse(0.8); if (Math.random() < 0.35) spawnNote(); };
     u.onend = u.onerror = () => { if (sp !== speech) return; sp.pending--; if (!sp.pending && !sp.open) speechDone(); };
     if (state !== "speaking") setState("speaking");
     synth.speak(u);
@@ -760,10 +855,12 @@
   function applyTheme() {
     const t = store.get("theme", "teal");
     document.documentElement.classList.toggle("theme-teal", t === "teal");
+    refreshSpecColors();
     document.querySelector('meta[name="theme-color"]').content = t === "teal" ? "#020f10" : "#020814";
   }
   $("#theme").addEventListener("change", () => { store.set("theme", $("#theme").value); applyTheme(); });
   applyTheme();
+  kick(); // 音符とスペクトラムを動かし始める
 
   // ---- 上のロゴ（文字か画像） ----
   function applyBrand() {
@@ -825,13 +922,13 @@
   $("#gear").addEventListener("click", () => {
     $("#key").value = store.get("key", ""); $("#name").value = store.get("name", ""); $("#brand").value = store.get("brand", ""); $("#logoMode").value = store.get("logoMode", "color"); $("#theme").value = store.get("theme", "teal");
     $("#glogin").value = store.get("garoon.login", ""); $("#gpass").value = store.get("garoon.password", ""); $("#relay").value = store.get("garoon.relay", "");
-    $("#rate").value = String(store.get("rate", 1.05)); $("#pitch").value = String(store.get("pitch", 1)); fillVoices(); $("#settings").showModal();
+    $("#rate").value = String(store.get("rate", 1.05)); $("#pitch").value = String(store.get("pitch", 1)); $("#micSpec").value = store.get("micSpec", "off"); fillVoices(); $("#settings").showModal();
   });
   $("#sform").addEventListener("submit", () => {
     store.set("key", $("#key").value.trim()); store.set("name", $("#name").value.trim()); store.set("brand", $("#brand").value.trim()); store.set("logoMode", $("#logoMode").value); applyBrand();
     store.set("garoon.login", $("#glogin").value.trim()); store.set("garoon.password", $("#gpass").value); store.set("garoon.relay", $("#relay").value.trim());
     setTimeout(loadCal, 0);
-    store.set("voice", $("#voice").value); store.set("rate", Number($("#rate").value)); store.set("pitch", Number($("#pitch").value));
+    store.set("voice", $("#voice").value); store.set("rate", Number($("#rate").value)); store.set("pitch", Number($("#pitch").value)); store.set("micSpec", $("#micSpec").value);
   });
   $("#clear").addEventListener("click", () => {
     if (!confirm("これまでの会話の記憶を消去しますか？")) return;

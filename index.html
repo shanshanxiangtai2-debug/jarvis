@@ -338,6 +338,9 @@
     <small>画像を選ぶと、文字の代わりに表示します。背景が一色の画像は、背景を自動で透明にします（背景が透明なPNGがいちばんきれいです）。</small>
     <label for="rate">話す速さ</label>
     <select id="rate"><option value="0.9">ゆっくり</option><option value="1.05" selected>ふつう</option><option value="1.25">はやめ</option></select>
+    <label for="pitch">声の高さ</label>
+    <select id="pitch"><option value="1" selected>ふつう</option><option value="1.3">やや高め</option><option value="1.6">高め</option><option value="1.9">とても高め</option></select>
+    <small>女性の声（Kyokoなど）を選んで高めにすると、明るく若い印象になります。</small>
     <div class="row">
       <button class="btn ghost" type="button" id="clear">会話の記憶を消す</button>
       <button class="btn" value="save">保存</button>
@@ -445,7 +448,7 @@
   let speech = null;
   function makeUtterance(text) {
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "ja-JP"; u.rate = Number(store.get("rate", 1.05));
+    u.lang = "ja-JP"; u.rate = Number(store.get("rate", 1.05)); u.pitch = Number(store.get("pitch", 1));
     const want = store.get("voice", ""); const vs = jaVoices();
     u.voice = vs.find((v) => v.name === want) || vs.find((v) => /Kyoko|Otoya|Hattori|O-ren/.test(v.name)) || vs[0] || null;
     return u;
@@ -822,13 +825,13 @@
   $("#gear").addEventListener("click", () => {
     $("#key").value = store.get("key", ""); $("#name").value = store.get("name", ""); $("#brand").value = store.get("brand", ""); $("#logoMode").value = store.get("logoMode", "color"); $("#theme").value = store.get("theme", "teal");
     $("#glogin").value = store.get("garoon.login", ""); $("#gpass").value = store.get("garoon.password", ""); $("#relay").value = store.get("garoon.relay", "");
-    $("#rate").value = String(store.get("rate", 1.05)); fillVoices(); $("#settings").showModal();
+    $("#rate").value = String(store.get("rate", 1.05)); $("#pitch").value = String(store.get("pitch", 1)); fillVoices(); $("#settings").showModal();
   });
   $("#sform").addEventListener("submit", () => {
     store.set("key", $("#key").value.trim()); store.set("name", $("#name").value.trim()); store.set("brand", $("#brand").value.trim()); store.set("logoMode", $("#logoMode").value); applyBrand();
     store.set("garoon.login", $("#glogin").value.trim()); store.set("garoon.password", $("#gpass").value); store.set("garoon.relay", $("#relay").value.trim());
     setTimeout(loadCal, 0);
-    store.set("voice", $("#voice").value); store.set("rate", Number($("#rate").value));
+    store.set("voice", $("#voice").value); store.set("rate", Number($("#rate").value)); store.set("pitch", Number($("#pitch").value));
   });
   $("#clear").addEventListener("click", () => {
     if (!confirm("これまでの会話の記憶を消去しますか？")) return;

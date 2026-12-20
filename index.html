@@ -65,6 +65,10 @@
   .clock { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .clock b { font: 500 42px/0.9 var(--hud); letter-spacing: .06em; color: var(--hi); text-shadow: 0 0 16px rgba(var(--a),.45); }
   .clock span { font: 500 12px/1 var(--hud); letter-spacing: .24em; color: var(--dim); }
+  .hdrBtn { display: flex; align-items: center; gap: 7px; margin-top: 2px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px;
+    color: var(--fg); text-decoration: none; font-size: 14px; letter-spacing: .08em; background: rgba(var(--p-hi),.35); }
+  .hdrBtn[hidden] { display: none; }
+  .hdrBtn svg { width: 18px; height: 18px; stroke: var(--accent); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   #gear { background: none; border: 1px solid var(--line); border-radius: 6px; color: var(--c); padding: 8px; cursor: pointer; margin-top: 2px; }
   #gear svg { width: 20px; height: 20px; display: block; }
   main { display: contents; }
@@ -254,6 +258,7 @@
 <header>
   <div class="brand"><b id="brandText">J.A.R.V.I.S.</b><img id="brandImg" alt="ロゴ" hidden><span>PERSONAL ASSISTANT // GAROON LINK</span></div>
   <div class="clock"><b id="clock">--:--</b><span id="date"></span></div>
+  <a id="gsLink" class="hdrBtn" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.3 2.8-5 5.5-5s4.9 1.7 5.5 5M17 8v6M14 11h6"/></svg><span>新規入場</span></a>
   <button id="gear" aria-label="設定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.5"/></svg></button>
 </header>
 <main>
@@ -321,6 +326,9 @@
     <label for="relay">中継サーバーのURL</label>
     <input id="relay" type="text" placeholder="https://jarvis-garoon-relay.○○.workers.dev" autocomplete="off" autocapitalize="off">
     <small>GaroonのID・パスワードもこのiPadの中だけに保存されます。中継サーバーには保存されません。</small>
+    <label for="gsUrl">グリーンサイトの「新規入場」画面のURL</label>
+    <input id="gsUrl" type="text" placeholder="https://..." autocomplete="off" autocapitalize="off">
+    <small>Safariでグリーンサイトにログインし、新規入場の管理画面を開いたときのアドレスを貼り付けてください。右上に「新規入場」ボタンが出て、押すとその画面が開きます（ログインはグリーンサイト側で行います。IDやパスワードはジャービスに保存しません）。</small>
     <label for="name">あなたの呼び名</label>
     <input id="name" type="text" placeholder="ボス">
     <label for="voice">声</label>
@@ -839,6 +847,13 @@
   });
   $("#avatarClear").addEventListener("click", () => { store.set("avatar", ""); applyAvatar(); });
 
+  // ---- グリーンサイトの新規入場画面へのボタン ----
+  function applyGs() {
+    const u = store.get("gsUrl", ""), ok = /^https:\/\/[^\s]+$/.test(u);
+    $("#gsLink").hidden = !ok; if (ok) $("#gsLink").href = u; else $("#gsLink").removeAttribute("href");
+  }
+  applyGs();
+
   // ---- 色のテーマ ----
   function applyTheme() {
     const t = store.get("theme", "teal");
@@ -910,13 +925,13 @@
   $("#gear").addEventListener("click", () => {
     $("#key").value = store.get("key", ""); $("#name").value = store.get("name", ""); $("#brand").value = store.get("brand", ""); $("#logoMode").value = store.get("logoMode", "color"); $("#theme").value = store.get("theme", "teal");
     $("#glogin").value = store.get("garoon.login", ""); $("#gpass").value = store.get("garoon.password", ""); $("#relay").value = store.get("garoon.relay", "");
-    $("#rate").value = String(store.get("rate", 1.05)); $("#pitch").value = String(store.get("pitch", 1)); $("#groove").value = store.get("groove", "pop"); fillVoices(); $("#settings").showModal();
+    $("#rate").value = String(store.get("rate", 1.05)); $("#pitch").value = String(store.get("pitch", 1)); $("#groove").value = store.get("groove", "pop"); $("#gsUrl").value = store.get("gsUrl", ""); fillVoices(); $("#settings").showModal();
   });
   $("#sform").addEventListener("submit", () => {
     store.set("key", $("#key").value.trim()); store.set("name", $("#name").value.trim()); store.set("brand", $("#brand").value.trim()); store.set("logoMode", $("#logoMode").value); applyBrand();
     store.set("garoon.login", $("#glogin").value.trim()); store.set("garoon.password", $("#gpass").value); store.set("garoon.relay", $("#relay").value.trim());
     setTimeout(loadCal, 0);
-    store.set("voice", $("#voice").value); store.set("rate", Number($("#rate").value)); store.set("pitch", Number($("#pitch").value)); store.set("groove", $("#groove").value);
+    store.set("voice", $("#voice").value); store.set("rate", Number($("#rate").value)); store.set("pitch", Number($("#pitch").value)); store.set("groove", $("#groove").value); store.set("gsUrl", $("#gsUrl").value.trim()); applyGs();
   });
   $("#clear").addEventListener("click", () => {
     if (!confirm("これまでの会話の記憶を消去しますか？")) return;

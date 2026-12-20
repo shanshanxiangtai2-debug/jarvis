@@ -572,6 +572,7 @@
   async function ask(text) {
     text = text.trim(); if (!text) return;
     cancelCurrent();
+    if (JarvisCore.isOpenEntryCommand(text)) return openEntry(text);
     const key = store.get("key", "");
     addMsg("user", text);
     if (JarvisCore.isEndCommand(text)) {
@@ -848,6 +849,24 @@
   $("#avatarClear").addEventListener("click", () => { store.set("avatar", ""); applyAvatar(); });
 
   // ---- グリーンサイトの新規入場画面へのボタン ----
+  // 声のあとは画面を自動で開けない（Safariが止める）ので、文字入力のときはすぐ開き、声のときはボタンを出す
+  function openEntry(text) {
+    addMsg("user", text);
+    const u = store.get("gsUrl", "");
+    if (!/^https:\/\/[^\s]+$/.test(u)) {
+      addMsg("assistant", "新規入場の画面のアドレスがまだ登録されていません。⚙︎の設定で、グリーンサイトの新規入場画面のURLを登録してください。");
+      return speak("新規入場の画面のアドレスがまだ登録されていません。設定から登録をお願いいたします。");
+    }
+    const win = window.open(u, "_blank"); // noopener を付けると開けても null が返るため、開いたあとで切り離す
+    if (win) { try { win.opener = null; } catch { /* 別のサイトなので触れなくてもよい */ } }
+    if (win && !convo) { addMsg("assistant", "新規入場の画面をお開きしました。"); return; }
+    const el = document.createElement("div"); el.className = "card";
+    el.innerHTML = '<div class="lbl"></div><div class="t">新規入場の画面</div><div class="b"><a class="btn" target="_blank" rel="noopener">開く</a></div>';
+    el.querySelector(".lbl").append("GREEN SITE");
+    const a = el.querySelector("a"); a.href = u; a.onclick = () => setTimeout(() => el.querySelector(".b").replaceChildren("開きました"), 0);
+    $("#log").appendChild(el); $("#log").scrollTop = $("#log").scrollHeight;
+    speak("新規入場の画面をご用意しました。開くボタンを押してください。");
+  }
   function applyGs() {
     const u = store.get("gsUrl", ""), ok = /^https:\/\/[^\s]+$/.test(u);
     $("#gsLink").hidden = !ok; if (ok) $("#gsLink").href = u; else $("#gsLink").removeAttribute("href");

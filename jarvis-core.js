@@ -173,7 +173,15 @@
     return /^(もう)?(終わり|おわり|終了|おしまい|ストップ)(です|だよ|で|にして|して)?$/.test(t);
   }
 
-  const api = { MODEL, MAX_HISTORY, createSSEParser, createMessageAccumulator, echoContent, createSentenceSplitter, isEndCommand, buildSystemPrompt, trimHistory, buildRequest, parseReply, errorMessage };
+  // 「新規入場を開いて」「グリーンサイト開いて」など：AIに聞かずにアプリ側で画面を開く
+  function isOpenEntryCommand(text) {
+    const t = String(text || "").replace(/[\s。、.!！?？]/g, "");
+    if (t.length > 30) return false;
+    if (!/(新規入場|しんきにゅうじょう|グリーンサイト|ぐりーんさいと)/.test(t)) return false;
+    return /(開|ひら|見せ|みせ|表示|出し|だし|見たい|みたい|お願い|おねがい)/.test(t) || /^(新規入場|グリーンサイト)(画面|の画面)?$/.test(t);
+  }
+
+  const api = { MODEL, MAX_HISTORY, createSSEParser, createMessageAccumulator, echoContent, createSentenceSplitter, isEndCommand, isOpenEntryCommand, buildSystemPrompt, trimHistory, buildRequest, parseReply, errorMessage };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.JarvisCore = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -117,3 +117,10 @@ test("buildRequest can stream", () => {
   assert.equal(JSON.parse(C.buildRequest("k", [], "", new Date(), { stream: true }).init.body).stream, true);
   assert.equal(JSON.parse(C.buildRequest("k", [], "", new Date()).init.body).stream, undefined);
 });
+
+test("isOpenEntryCommand detects requests to open the 新規入場 screen", () => {
+  for (const t of ["新規入場を開いて", "新規入場開いて。", "新規入場の画面を見せて", "グリーンサイト開いて", "新規入場", "しんきにゅうじょう開いて", "新規入場をお願い"])
+    assert.ok(C.isOpenEntryCommand(t), t);
+  for (const t of ["今日の予定は？", "新規入場の書類って何が必要か教えてくれる？例えば健康診断とか資格とかいろいろあるよね", "開いて", "明日の新規入場者は何人？"])
+    assert.ok(!C.isOpenEntryCommand(t), t);
+});
